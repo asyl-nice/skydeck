@@ -55,6 +55,7 @@ import { failureKind } from './auth.ts';
 import { isBusy } from './busy.ts';
 import type { CarryOver } from './carry-over.ts';
 import { createEndings, RESTARTING } from './end-session.ts';
+import type { Chats } from '../claude/chat.ts';
 import { splitFlags } from './flags.ts';
 import { addFavourite, removeFavourite } from './favourites.ts';
 import type { ActionHandler, PageInfo, SlotHold, TerminalHub } from './hub.ts';
@@ -134,6 +135,9 @@ export interface ActionDeps {
   /** Issue #199 (S2 7.10): `act shell`, a shell under the session terminal the act names
    *  (shells.ts, one per server). Absent: the kind answers "skydeck cannot do that action". */
   shells?: Pick<Shells, 'open'>;
+  /** The chat view (src/claude/chat.ts, one per server). Absent: `chat` and `chat-image` answer
+   *  "skydeck cannot do that action". */
+  chats?: Chats;
 }
 
 /** A result without its `t` and `id`, which `act` adds. */
@@ -652,12 +656,45 @@ export function createActions(deps: ActionDeps): ActionHandler {
         if (!outcome.ok) return refusal(outcome.error);
         return outcome.changed ? wrote(action.kind) : DONE;
       }
+      case 'chat':
+      case 'chat-image':
+        return readChat(action);
       case 'shell':
         // Issue #199: the terminal and a first size; the shell's lists follow the registry's change.
         return deps.shells === undefined
           ? refusal(NOT_AN_ACTION)
           : answered(await deps.shells.open(action.term, { cols: action.cols, rows: action.rows }));
     }
+  }
+
+  /** The session's transcript as the chat view reads it; its path is looked up again when the
+   *  file is gone (another transcript chosen, or none yet). */
+  const chatPaths = new Map<string, string>();
+  function readChat(action: Extract<ActMessage, { kind: 'chat' | 'chat-image' }>): Answer {
+    const chats = deps.chats;
+    if (chats === undefined) return refusal(NOT_AN_ACTION);
+    const pathOf = (fresh: boolean): string | null => {
+      const known = fresh ? undefined : chatPaths.get(action.sessionId);
+      if (known !== undefined) return known;
+      const path = requireKnown(action.sessionId).session.transcript?.path ?? null;
+      if (path === null) chatPaths.delete(action.sessionId);
+      else chatPaths.set(action.sessionId, path);
+      return path;
+    };
+    if (action.kind === 'chat-image') {
+      const path = pathOf(false);
+      const image = path === null ? null : chats.image(path, action.row, action.index);
+      return image === null
+        ? refusal('the image is no longer in the transcript')
+        : { ...DONE, image };
+    }
+    for (const fresh of [false, true]) {
+      const path = pathOf(fresh);
+      if (path === null) return refusal('this session has no transcript yet');
+      const chat = chats.read(path, action.epoch, action.since);
+      if (chat !== null) return { ...DONE, chat };
+    }
+    return refusal('the transcript cannot be read');
   }
 
   /** F36: one setting changed through settings.ts; after a change every list and screen follows. */
@@ -704,7 +741,10 @@ export function createActions(deps: ActionDeps): ActionHandler {
 
   return {
     async act(page, given) {
-      const { ok, lines, error, sessionId, ended, settings, update } = await answer(page, given);
+      const { ok, lines, error, sessionId, ended, settings, update, chat, image } = await answer(
+        page,
+        given,
+      );
       // Every text of a result passes the sanitiser step 1 prints with (ruled, review 2 of task
       // 32): whatever a message quotes, no escape sequence or line break reaches the page.
       return {
@@ -719,6 +759,9 @@ export function createActions(deps: ActionDeps): ActionHandler {
         ...(settings === undefined ? {} : { settings }),
         // F38: its texts are sanitised by the checker (src/update/record.ts).
         ...(update === undefined ? {} : { update }),
+        // The chat view: its texts are sanitised by src/claude/chat.ts, line breaks kept.
+        ...(chat === undefined ? {} : { chat }),
+        ...(image === undefined ? {} : { image }),
       };
     },
   };

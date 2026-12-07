@@ -34,3 +34,13 @@ export function sanitize(text: string): string {
     .replace(CONTROLS, '')
     .replace(BIDIRECTIONAL_CONTROLS, '');
 }
+
+const CONTROLS_BUT_LINES = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g;
+
+/** As `sanitize`, but LF and TAB stay and CR goes: text the page shows as a block (the chat view). */
+export function sanitizeLines(text: string): string {
+  return text
+    .replace(ESCAPE_SEQUENCE, '')
+    .replace(CONTROLS_BUT_LINES, '')
+    .replace(BIDIRECTIONAL_CONTROLS, '');
+}

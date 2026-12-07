@@ -355,14 +355,14 @@ test('Update now in the page (F38, milestone 2, S2 16.5)', async (t) => {
       await openDialog(w, page, state(), 1);
       const open = await dialogOf(page);
       assert.deepEqual(open.buttons, ['Update now', 'Close']);
-      // The title bar's order: the notice before `Switch…` and the gear.
+      // The title bar's order: the notice before Chat, `Switch…` and the gear.
       assert.deepEqual(
         await readPage(
           page,
           () => [...document.querySelectorAll('.titlebar button')].map((button) => button.id),
           null,
         ),
-        ['notify-on', 'update-button', 'switch-button', 'settings-button'],
+        ['notify-on', 'update-button', 'chat-button', 'switch-button', 'settings-button'],
       );
       assert.equal(open.focus, 'update-close', 'the keyboard starts on Close');
       await page.keyboard.press('Escape');

@@ -1,0 +1,279 @@
+// The chat view: the selected session's transcript drawn as a conversation above its terminal
+// (or alone, while the session runs elsewhere or has ended). It only reads: typing goes to the
+// terminal. The page asks the server for what changed (`act chat`) about once a second while
+// the view is shown; the messages live in this page's memory only.
+/** @import { ChatMessage, ChatPayload, ResultMessage } from '../src/window/protocol.ts' */
+import { build } from './chat-markdown.js';
+
+const POLL_MS = 1000;
+const HIDDEN_POLL_MS = 5000;
+const NEAR_BOTTOM_PX = 48;
+
+/**
+ * @typedef {object} ChatDeps
+ * @property {(action: Record<string, unknown> & { kind: string }) => Promise<ResultMessage>} act
+ * @property {(href: string) => void} openLink
+ */
+
+/**
+ * @param {HTMLElement} root
+ * @param {ChatDeps} deps
+ */
+export function createChat(root, deps) {
+  const doc = root.ownerDocument;
+  const list = doc.createElement('div');
+  list.className = 'chat-list';
+  const problem = doc.createElement('div');
+  problem.className = 'chat-problem';
+  problem.hidden = true;
+  root.append(problem, list);
+
+  /** @type {string | null} */
+  let sessionId = null;
+  /** @type {string | null} */
+  let epoch = null;
+  let version = 0;
+  let asking = false;
+  /** @type {ReturnType<typeof setTimeout> | null} */
+  let timer = null;
+  /** @type {Map<string, HTMLElement>} */
+  const nodes = new Map();
+  const images = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) {
+          images.unobserve(entry.target);
+          void loadImage(/** @type {HTMLElement} */ (entry.target));
+        }
+      }
+    },
+    { root },
+  );
+
+  /** @param {string} tag @param {string} className @param {string} [text] */
+  const el = (tag, className, text) => {
+    const node = doc.createElement(tag);
+    node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  };
+
+  /** @param {ChatMessage} m @param {HTMLElement} into */
+  const more = (m, into) => {
+    if ((m.more ?? 0) > 0) into.append(el('div', 'chat-more', `… ${m.more} more characters`));
+  };
+
+  /** @param {HTMLElement} holder */
+  async function loadImage(holder) {
+    const { row, index } = holder.dataset;
+    if (sessionId === null || row === undefined || index === undefined) return;
+    const result = await deps.act({ kind: 'chat-image', sessionId, row, index: Number(index) });
+    if (result.ok && typeof result.image === 'string') {
+      const img = /** @type {HTMLImageElement} */ (el('img', 'chat-image'));
+      img.src = result.image;
+      img.alt = 'image';
+      img.addEventListener('click', () => img.classList.toggle('chat-image-big'));
+      holder.replaceChildren(img);
+    } else {
+      holder.textContent = 'image not available';
+    }
+  }
+
+  /** @param {ChatMessage} m @param {string} label @param {string} body @param {string} className */
+  const fold = (m, label, body, className) => {
+    const details = /** @type {HTMLDetailsElement} */ (el('details', className));
+    details.append(el('summary', '', label));
+    const pre = el('pre', 'chat-pre', body);
+    details.append(pre);
+    more(m, details);
+    return details;
+  };
+
+  /** @param {ChatMessage} m @returns {HTMLElement} */
+  function draw(m) {
+    const when = m.ts === null ? '' : new Date(m.ts).toLocaleString();
+    /** @type {HTMLElement} */
+    let node;
+    switch (m.role) {
+      case 'user': {
+        node = el('div', 'chat-msg chat-user');
+        if ((m.text ?? '') !== '') node.append(el('div', 'chat-text', m.text));
+        for (const index of m.images ?? []) {
+          const holder = el('div', 'chat-image-holder', 'image');
+          holder.dataset.row = m.row ?? '';
+          holder.dataset.index = String(index);
+          node.append(holder);
+          images.observe(holder);
+        }
+        more(m, node);
+        break;
+      }
+      case 'agent':
+        node = el('div', 'chat-msg chat-agent');
+        node.append(build(doc, m.text ?? '', deps.openLink));
+        more(m, node);
+        break;
+      case 'thinking':
+        node = fold(m, 'Thinking', m.text ?? '', 'chat-msg chat-thinking');
+        break;
+      case 'tool': {
+        const state = m.result === null ? '…' : m.isError === true ? '✗' : '✓';
+        const details = /** @type {HTMLDetailsElement} */ (
+          el('details', `chat-msg chat-tool${m.isError === true ? ' chat-error' : ''}`)
+        );
+        const summary = el('summary', '');
+        summary.append(
+          el('span', 'chat-tool-name', m.name ?? ''),
+          el('span', 'chat-tool-summary', m.summary ?? ''),
+          el('span', 'chat-tool-state', state),
+        );
+        details.append(summary, el('pre', 'chat-pre', m.input ?? ''));
+        if ((m.inputMore ?? 0) > 0)
+          details.append(el('div', 'chat-more', `… ${m.inputMore} more characters`));
+        if (m.result !== null && m.result !== undefined) {
+          details.append(
+            el('pre', 'chat-pre chat-result', m.result === '' ? '(no output)' : m.result),
+          );
+          if ((m.resultMore ?? 0) > 0)
+            details.append(el('div', 'chat-more', `… ${m.resultMore} more characters`));
+        }
+        node = details;
+        break;
+      }
+      default: {
+        const kind = m.kind ?? 'notice';
+        if (kind === 'command') {
+          node = el('div', 'chat-msg chat-command', m.text);
+        } else if (kind === 'output') {
+          node = el('pre', 'chat-msg chat-pre chat-output', m.text);
+        } else if ((m.detail ?? '') !== '') {
+          node = fold(m, m.text ?? '', m.detail ?? '', `chat-msg chat-notice chat-${kind}`);
+        } else {
+          node = el('div', `chat-msg chat-line chat-${kind}`, m.text);
+        }
+      }
+    }
+    node.title = when;
+    return node;
+  }
+
+  const clear = () => {
+    images.disconnect();
+    nodes.clear();
+    list.replaceChildren();
+  };
+
+  /** @param {ChatPayload} chat */
+  function apply(chat) {
+    const bottom = root.scrollHeight - root.scrollTop - root.clientHeight < NEAR_BOTTOM_PX;
+    if (chat.reset) {
+      clear();
+      if (chat.earlier > 0 || chat.cut)
+        list.append(el('div', 'chat-line chat-earlier', 'Earlier messages are not shown'));
+    }
+    for (const m of chat.messages) {
+      const node = draw(m);
+      const old = nodes.get(m.id);
+      if (old !== undefined) {
+        if (old instanceof HTMLDetailsElement && node instanceof HTMLDetailsElement)
+          node.open = old.open;
+        old.replaceWith(node);
+      } else {
+        list.append(node);
+      }
+      nodes.set(m.id, node);
+    }
+    epoch = chat.epoch;
+    version = chat.version;
+    if (chat.reset && list.childElementCount === 0)
+      list.append(el('div', 'chat-line', 'Nothing said yet'));
+    if (bottom || chat.reset) root.scrollTop = root.scrollHeight;
+  }
+
+  async function poll() {
+    timer = null;
+    const asked = sessionId;
+    if (asked === null || asking) return;
+    asking = true;
+    try {
+      const result = await deps.act({ kind: 'chat', sessionId: asked, epoch, since: version });
+      if (asked !== sessionId) return;
+      if (result.ok && result.chat !== undefined) {
+        problem.hidden = true;
+        apply(result.chat);
+      } else {
+        problem.textContent = result.error ?? 'the chat cannot be read';
+        problem.hidden = false;
+      }
+    } finally {
+      asking = false;
+      if (sessionId !== null && timer === null) {
+        timer = setTimeout(() => void poll(), doc.hidden ? HIDDEN_POLL_MS : POLL_MS);
+      }
+    }
+  }
+
+  return {
+    /** The view for this session, or hidden for null. @param {string | null} id */
+    show(id) {
+      root.hidden = id === null;
+      if (id === sessionId) return;
+      sessionId = id;
+      epoch = null;
+      version = 0;
+      problem.hidden = true;
+      clear();
+      if (timer !== null) clearTimeout(timer);
+      timer = null;
+      if (id !== null) void poll();
+    },
+  };
+}
+
+const HEIGHT_KEY = 'skydeck-chat-terminal-height';
+const LEAST_PX = 80;
+
+/**
+ * The bar between the chat and the terminal under it: a drag sets the terminal's height, kept in
+ * this browser profile for every session; a double click goes back to the default.
+ * @param {HTMLElement} bar
+ * @param {HTMLElement} zone
+ * @param {HTMLElement} terminal
+ * @param {(key: string, value?: string) => string | null} stored this profile's storage, null
+ *   when it cannot be read; an empty value forgets the key
+ */
+export function chatSplit(bar, zone, terminal, stored) {
+  /** @param {number | null} px */
+  const set = (px) => {
+    if (px === null) zone.style.removeProperty('--chat-term-height');
+    else zone.style.setProperty('--chat-term-height', `${Math.round(px)}px`);
+  };
+  const kept = Number(stored(HEIGHT_KEY));
+  set(Number.isFinite(kept) && kept >= LEAST_PX ? kept : null);
+  /** @type {number | null} */
+  let dragged = null;
+  bar.addEventListener('pointerdown', (event) => {
+    bar.setPointerCapture(event.pointerId);
+    dragged = terminal.getBoundingClientRect().height;
+    event.preventDefault();
+  });
+  bar.addEventListener('pointermove', (event) => {
+    if (dragged === null) return;
+    const most = zone.getBoundingClientRect().height - LEAST_PX * 2;
+    dragged = Math.max(
+      LEAST_PX,
+      Math.min(most, terminal.getBoundingClientRect().bottom - event.clientY),
+    );
+    set(dragged);
+  });
+  const end = () => {
+    if (dragged !== null) stored(HEIGHT_KEY, String(Math.round(dragged)));
+    dragged = null;
+  };
+  bar.addEventListener('pointerup', end);
+  bar.addEventListener('pointercancel', end);
+  bar.addEventListener('dblclick', () => {
+    stored(HEIGHT_KEY, '');
+    set(null);
+  });
+}
