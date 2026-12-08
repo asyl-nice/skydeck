@@ -5547,7 +5547,9 @@ default: a picture, and PNG files of 16, 32, 48, 192 and 512 pixels (the 192 and
 maskable icons) and a `favicon.ico` made from it and committed beside it in `web/icons/` (no build
 step: the files are made once from the picture and committed). `index.html` names the favicon
 (`<link rel="icon">`) and the manifest (`<link rel="manifest">`), whose `name` and `short_name` are
-`skydeck`, `display` `standalone`, and `icons` the PNGs. Whether Edge's app window and its taskbar
+`skydeck`, `display` `standalone`, `display_override` `["window-controls-overlay"]` (the page's
+title bar takes the place of Edge's where Edge allows it, see `web/style.css` `.titlebar`), and
+`icons` the PNGs. Whether Edge's app window and its taskbar
 button show it, and whether it is sharp there, is check W3. Low priority: stage E (19).
 
 As built (stage E, plan E14; the picture changed by follow-ups F10, F12 and F14, 2026-11-17 and
@@ -5635,7 +5637,7 @@ pixels):
   one resized there; W3 asks whether the icon is sharp in the taskbar at the display's scaling. Edge
   may keep the old icon until the window is opened anew.
 - **The manifest and the page** are as before: `web/manifest.webmanifest` holds `name`,
-  `short_name`, `display` and the seven PNGs, each `src` under the versioned path; it is served at
+  `short_name`, `display`, `display_override` and the seven PNGs, each `src` under the versioned path; it is served at
   `/manifest.webmanifest` with the build put in, and the ICO at `/favicon.ico` (8.2.1). `index.html`
   names the favicon by its versioned path (`/assets/<build>/web/icons/favicon.ico`, with the
   thirteen sizes, `sizes="16x16 20x20 24x24 28x28 30x30 32x32 36x36 40x40 42x42 48x48 54x54 60x60

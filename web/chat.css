@@ -39,7 +39,6 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  max-width: 980px;
 }
 .chat-problem {
   margin-bottom: 8px;
@@ -114,11 +113,19 @@
 .chat-agent a {
   color: var(--accent);
 }
+.chat-steps-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 4px 0 0 14px;
+}
+.chat-steps,
 .chat-tool,
 .chat-thinking,
 .chat-notice {
   color: var(--dim);
 }
+.chat-steps summary,
 .chat-tool summary,
 .chat-thinking summary,
 .chat-notice summary {
@@ -176,12 +183,12 @@
   color: var(--text);
 }
 
-/* With the chat on, the session's header is one line, so the chat has the room (the developer's
-   ask): the four lines' parts become items of one row (display: contents), the buttons last; the
+/* The session's header is one line, so the chat and the terminal have the room (the developer's
+   ask), with the chat on, or always with config.json `window.oneLineHeader`: the four lines' parts become items of one row (display: contents), the buttons last; the
    times, where the title comes from and the flags are left out, and so are the hints of an empty
    note and of no pull request. The directory and the title give way first. Its height is fixed,
    as the four lines' is. */
-.right-zone[data-chat='on'] .card-header {
+.right-zone[data-header='line'] .card-header {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -191,10 +198,10 @@
   overflow: clip;
   white-space: nowrap;
 }
-.right-zone[data-chat='on'] :is(.header-top, .header-sub, .header-prs, .header-note) {
+.right-zone[data-header='line'] :is(.header-top, .header-sub, .header-prs, .header-note) {
   display: contents;
 }
-.right-zone[data-chat='on']
+.right-zone[data-header='line']
   :is(
     .header-times,
     .header-source,
@@ -204,32 +211,50 @@
   ) {
   display: none;
 }
-.right-zone[data-chat='on'] :is(.header-title, .header-dir, .header-note-text, .header-pr-items) {
+.right-zone[data-header='line']
+  :is(.header-title, .header-dir, .header-note-text, .header-pr-items) {
   flex: 0 1 auto;
   min-width: 48px;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.right-zone[data-chat='on'] .header-dir {
+.right-zone[data-header='line'] .header-dir {
   flex: 1 1 0;
   font-size: 12px;
   color: var(--dim);
 }
-.right-zone[data-chat='on'] :is(.header-state, .header-id) {
+.right-zone[data-header='line'] .header-state {
   flex: none;
 }
-.right-zone[data-chat='on'] .header-note-text {
+.right-zone[data-header='line'] .header-note-text {
   max-width: 24ch;
   font-size: 12px;
 }
-.right-zone[data-chat='on'] .header-actions {
+/* The short id, the buttons and + ticket / + PR stand together at the end, a line between them
+   (the developer's ask: no gaps, dividers instead). */
+.right-zone[data-header='line'] .header-id {
   order: 1;
   flex: none;
-  margin-left: auto;
 }
-.right-zone[data-chat='on'] :is(.header-ticket-button, .header-prs-button) {
-  order: 1;
+.right-zone[data-header='line'] .header-actions {
+  order: 2;
   flex: none;
+  margin-left: 0;
+}
+.right-zone[data-header='line'] .header-actions::before,
+.right-zone[data-header='line'] .header-actions::after {
+  content: '';
+  align-self: stretch;
+  margin: 2px 4px;
+  border-left: 1px solid var(--line);
+}
+.right-zone[data-header='line'] :is(.header-ticket-button, .header-prs-button) {
+  order: 3;
+  flex: none;
+  margin-left: 0;
+}
+.right-zone[data-header='line'] .header-pr-items:empty {
+  display: none;
 }
 
 /* The title bar's status buttons (web/buttons.js): a dot in the colour the program says. */

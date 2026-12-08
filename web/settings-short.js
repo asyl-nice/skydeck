@@ -112,6 +112,14 @@ export const SHORT = [
         off: 'false',
       },
       {
+        key: 'window.oneLineHeader',
+        label: 'One-line header',
+        hint: 'For the terminal too, as with the chat on.',
+        control: 'switch',
+        on: 'true',
+        off: 'false',
+      },
+      {
         // S2 5.2: the bar that says a shell startup file changed after the server's environment
         // was taken; "the window's environment", never "the server's start", because after
         // Update now the server is younger than its environment.

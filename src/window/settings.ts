@@ -292,6 +292,18 @@ export const SETTINGS: Readonly<Record<SettingKey, SettingRow>> = {
     nullable: false,
     applies: 'now',
   },
+  // The page reads it from each list, as copyOnSelect.
+  'window.oneLineHeader': {
+    group: 'The window',
+    meaning:
+      'true: the session’s header is one line for the terminal too, as it is with the chat on (times, flags and empty hints left out); false: four lines without the chat.',
+    kind: 'change',
+    names: null,
+    control: 'switch',
+    choices: [],
+    nullable: false,
+    applies: 'now',
+  },
   // S2 7.4: the window terminal reads deck.config.window.webAddresses at each program it starts;
   // a program already running keeps the environment it was started with.
   'window.webAddresses': {

@@ -2943,6 +2943,8 @@ function render() {
   renderShell(pane);
   const chatId = chatOn && paneRow !== null ? paneRow.id : null;
   dom.rightZone.dataset.chat = chatId === null ? 'off' : 'on';
+  dom.rightZone.dataset.header =
+    chatId !== null || state.list?.oneLineHeader === true ? 'line' : 'lines';
   chat.show(chatId);
   // F22: the right side's line while nothing is shown there and the list holds no session at all.
   const blank = pane.kind === 'none' && holdsNoSession(state.list, state.view.filter);

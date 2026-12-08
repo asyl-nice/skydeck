@@ -5,6 +5,7 @@
 /** @import { ChatMessage, ChatPayload, ResultMessage } from '../src/window/protocol.ts' */
 import { fitRows } from './chat-fit.js';
 import { build } from './chat-markdown.js';
+import { stepKind, stepsPhrase } from './chat-steps.js';
 
 const POLL_MS = 1000;
 const HIDDEN_POLL_MS = 5000;
@@ -116,6 +117,8 @@ export function createChat(root, deps) {
         break;
       case 'thinking':
         node = fold(m, 'Thinking', m.text ?? '', 'chat-msg chat-thinking');
+        node.dataset.step = stepKind('thinking');
+        node.dataset.state = '✓';
         break;
       case 'tool': {
         const state = m.result === null ? '…' : m.isError === true ? '✗' : '✓';
@@ -139,6 +142,8 @@ export function createChat(root, deps) {
             details.append(el('div', 'chat-more', `… ${m.resultMore} more characters`));
         }
         node = details;
+        node.dataset.step = stepKind(m.name ?? '');
+        node.dataset.state = state;
         break;
       }
       default: {
@@ -156,6 +161,53 @@ export function createChat(root, deps) {
     }
     node.title = when;
     return node;
+  }
+
+  /** A run of two or more steps side by side becomes one fold (web/chat-steps.js); its first
+   *  fold is kept, so it stays open or shut as it was. */
+  function regroup() {
+    /** @param {Element} node */
+    const isStep = (node) =>
+      node.classList.contains('chat-steps') ||
+      (node instanceof HTMLElement && node.dataset.step !== undefined);
+    /** @type {Element[][]} */
+    const runs = [];
+    let run = /** @type {Element[]} */ ([]);
+    for (const child of list.children) {
+      if (isStep(child)) run.push(child);
+      else if (run.length > 0) {
+        runs.push(run);
+        run = [];
+      }
+    }
+    if (run.length > 0) runs.push(run);
+    for (const items of runs) {
+      const steps = items.flatMap((item) =>
+        item.classList.contains('chat-steps')
+          ? [...(item.querySelector('.chat-steps-body')?.children ?? [])]
+          : [item],
+      );
+      if (steps.length < 2) continue;
+      let group = items.find((item) => item.classList.contains('chat-steps'));
+      if (group === undefined) {
+        group = el('details', 'chat-msg chat-steps');
+        group.append(el('summary', ''), el('div', 'chat-steps-body'));
+        items[0]?.before(group);
+      }
+      const body = /** @type {HTMLElement} */ (group.querySelector('.chat-steps-body'));
+      body.append(...steps);
+      for (const item of items)
+        if (item !== group && item.classList.contains('chat-steps')) item.remove();
+      const kinds = steps.map((step) => /** @type {HTMLElement} */ (step).dataset.step ?? '');
+      const states = steps.map((step) => /** @type {HTMLElement} */ (step).dataset.state ?? '');
+      const state = states.includes('…') ? '…' : states.includes('✗') ? '✗' : '✓';
+      const summary = /** @type {HTMLElement} */ (group.querySelector('summary'));
+      summary.replaceChildren(
+        el('span', 'chat-tool-summary', stepsPhrase(kinds)),
+        el('span', 'chat-tool-state', state),
+      );
+      group.classList.toggle('chat-error', state === '✗');
+    }
   }
 
   const clear = () => {
@@ -184,6 +236,7 @@ export function createChat(root, deps) {
       }
       nodes.set(m.id, node);
     }
+    regroup();
     epoch = chat.epoch;
     version = chat.version;
     if (chat.reset && list.childElementCount === 0)
