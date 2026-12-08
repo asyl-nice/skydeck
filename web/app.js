@@ -100,6 +100,7 @@ import { blockInfo, movedMru, movedWith, paneFor, sessionRow } from './pane.js';
 import { createRestartDialog } from './restart-dialog.js';
 import { ACTION_LOST, noRestartText, offersRestart } from './restart-text.js';
 import { cutWords } from './search-text.js';
+import { createStatusButtons } from './buttons.js';
 import { chatSplit, createChat } from './chat.js';
 import { createShellPanel } from './shell-panel.js';
 import { LEAST_FALLBACK, MIN_ROWS } from './shell-panel-split.js';
@@ -429,7 +430,7 @@ dom.chatButton.addEventListener('click', () => {
   render();
 });
 const chat = createChat(dom.chat, { act: (action) => act(action), openLink: viewDeps.openLink });
-chatSplit(dom.chatBar, dom.rightZone, dom.terminal, stored);
+chatSplit(dom.chatBar, dom.rightZone, dom.chat, dom.terminal, terminalView, stored);
 /**
  * Issue #199: the second view, of the sessions' shells, with the same dependencies; its optional
  * members (`reset`, `drop`, `heightFor`) are used only when present, as `fits` is.
@@ -492,6 +493,10 @@ const help = createHelp(dom.help, {
   },
 });
 const toast = createToast(dom.toast);
+const statusButtons = createStatusButtons(dom.chatButton, {
+  act: (action) => act(action),
+  tell: (text) => toast.show(text, null),
+});
 const editor = createEditor(dom.editor, {
   act: (action) => act(action),
   toast: (text, undo) => toast.show(text, undo),
@@ -2439,6 +2444,7 @@ function received(message) {
     case 'list': {
       const before = state.list;
       state.list = message;
+      statusButtons.configured(message.statusButtons ?? 0);
       // F40 (S2 12.9): the selection follows the terminal that showed it to its new session (after
       // `/clear`), so that the same terminal stays shown under the new session's header.
       const followed = state.caption === null ? movedWith(before, message, state.selected) : null;

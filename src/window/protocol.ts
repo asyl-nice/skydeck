@@ -302,7 +302,11 @@ export type ActMessage =
   /** The chat view: what changed in the session's transcript since `since` of `epoch`; null
    *  epoch: the first read. `chat-image`: one image of a record the chat named. */
   | { t: 'act'; id: number; kind: 'chat'; sessionId: string; epoch: string | null; since: number }
-  | { t: 'act'; id: number; kind: 'chat-image'; sessionId: string; row: string; index: number };
+  | { t: 'act'; id: number; kind: 'chat-image'; sessionId: string; row: string; index: number }
+  /** The title bar's status buttons (src/window/buttons.ts): their last answers; `button-action`
+   *  starts one of a button's actions. */
+  | { t: 'act'; id: number; kind: 'buttons' }
+  | { t: 'act'; id: number; kind: 'button-action'; index: number; action: string };
 /** Follow-up F13: the page's colours changed while it is open — Mode or Colour theme was picked in
  *  the settings screen (F39; before it, the title bar's switches) here or in another window of the
  *  profile, or the system's scheme changed while the page follows it. The same colours as
@@ -632,6 +636,9 @@ export interface ListMessage {
    *  for the reader: absent (a scripted list of the test helpers) is false — the page holds no
    *  default of its own. */
   copyOnSelect?: boolean;
+  /** How many status buttons config.json has (src/window/buttons.ts): the page asks for their
+   *  state only when there are some. Absent is none. */
+  statusButtons?: number;
   /** E13: the row of the session view.selected names, as the sections would carry it (its
    *  `stack` null), also when they leave it out; null when the view selects none or a session
    *  the view model does not list even with done ones shown. The page uses it only when its id
@@ -819,6 +826,20 @@ export interface ChatPayload {
   messages: ChatMessage[];
 }
 
+export type ButtonColour = 'green' | 'yellow' | 'red' | 'grey';
+
+/** A status button as the title bar draws it (src/window/buttons.ts). `notice` counts up with each
+ *  new text to tell. */
+export interface ButtonView {
+  name: string;
+  label: string;
+  colour: ButtonColour;
+  lines: { text: string; colour: ButtonColour | null; note: string | null }[];
+  actions: { id: string; label: string }[];
+  busy: string | null;
+  notice: { seq: number; text: string } | null;
+}
+
 /** `sessionId`: the session a successful resume or new started (plan A25), else null. */
 export interface ResultMessage {
   t: 'result';
@@ -844,6 +865,8 @@ export interface ResultMessage {
   chat?: ChatPayload;
   /** `chat-image` only, with `ok`: the image as a data URL. */
   image?: string;
+  /** `buttons` only, with `ok`: the status buttons. */
+  buttons?: ButtonView[];
 }
 /** F36 (S2 12.13): a JSON value, as config.json holds one. */
 export type SettingValue =
@@ -1389,6 +1412,8 @@ const ACTS: Readonly<Record<string, Check>> = {
     row: TEXT,
     index: wholeNumber(0, 999),
   }),
+  buttons: object({ t: ANY, id: COUNT, kind: ANY }),
+  'button-action': object({ t: ANY, id: COUNT, kind: ANY, index: wholeNumber(0, 9), action: TEXT }),
 };
 
 const INPUT_SHAPE = object({ t: ANY, term: TERM, data: STRING, binary: TRUE }, ['binary']);

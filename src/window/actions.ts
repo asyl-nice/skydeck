@@ -56,6 +56,7 @@ import { isBusy } from './busy.ts';
 import type { CarryOver } from './carry-over.ts';
 import { createEndings, RESTARTING } from './end-session.ts';
 import type { Chats } from '../claude/chat.ts';
+import type { Buttons } from './buttons.ts';
 import { splitFlags } from './flags.ts';
 import { addFavourite, removeFavourite } from './favourites.ts';
 import type { ActionHandler, PageInfo, SlotHold, TerminalHub } from './hub.ts';
@@ -138,6 +139,9 @@ export interface ActionDeps {
   /** The chat view (src/claude/chat.ts, one per server). Absent: `chat` and `chat-image` answer
    *  "skydeck cannot do that action". */
   chats?: Chats;
+  /** The title bar's status buttons (buttons.ts, one per server). Absent: `buttons` answers an
+   *  empty list and `button-action` that skydeck cannot do that action. */
+  buttons?: Buttons;
 }
 
 /** A result without its `t` and `id`, which `act` adds. */
@@ -659,6 +663,13 @@ export function createActions(deps: ActionDeps): ActionHandler {
       case 'chat':
       case 'chat-image':
         return readChat(action);
+      case 'buttons':
+        return { ...DONE, buttons: deps.buttons?.views() ?? [] };
+      case 'button-action': {
+        if (deps.buttons === undefined) return refusal(NOT_AN_ACTION);
+        const started = deps.buttons.act(action.index, action.action);
+        return started.ok ? DONE : refusal(started.error);
+      }
       case 'shell':
         // Issue #199: the terminal and a first size; the shell's lists follow the registry's change.
         return deps.shells === undefined
@@ -741,10 +752,8 @@ export function createActions(deps: ActionDeps): ActionHandler {
 
   return {
     async act(page, given) {
-      const { ok, lines, error, sessionId, ended, settings, update, chat, image } = await answer(
-        page,
-        given,
-      );
+      const { ok, lines, error, sessionId, ended, settings, update, chat, image, buttons } =
+        await answer(page, given);
       // Every text of a result passes the sanitiser step 1 prints with (ruled, review 2 of task
       // 32): whatever a message quotes, no escape sequence or line break reaches the page.
       return {
@@ -762,6 +771,8 @@ export function createActions(deps: ActionDeps): ActionHandler {
         // The chat view: its texts are sanitised by src/claude/chat.ts, line breaks kept.
         ...(chat === undefined ? {} : { chat }),
         ...(image === undefined ? {} : { image }),
+        // The status buttons: their texts are sanitised by buttons.ts.
+        ...(buttons === undefined ? {} : { buttons }),
       };
     },
   };

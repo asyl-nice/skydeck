@@ -30,7 +30,9 @@ section first.
 1. **The real Claude Code.** skydeck never re-implements the conversation. A session is always the
    real `claude` program in a terminal, with its status line and subagent display. The chat view
    (the title bar's Chat) draws a session's transcript above that terminal for reading; it has no
-   prompt of its own, and everything typed goes to the real program.
+   prompt of its own, and everything typed goes to the real program. Under the chat the terminal's
+   box shows only the rows of the program's input block, read from its screen; the program keeps
+   its whole size.
 2. **Read-only on Claude Code's data.** skydeck never writes to transcripts or to Claude Code's
    live-session files. Its only write into Claude Code's configuration on its own account is the
    hook entries that `skydeck install` adds to the user's settings file, and `skydeck uninstall`

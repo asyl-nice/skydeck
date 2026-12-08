@@ -3,6 +3,7 @@
 // terminal. The page asks the server for what changed (`act chat`) about once a second while
 // the view is shown; the messages live in this page's memory only.
 /** @import { ChatMessage, ChatPayload, ResultMessage } from '../src/window/protocol.ts' */
+import { fitRows } from './chat-fit.js';
 import { build } from './chat-markdown.js';
 
 const POLL_MS = 1000;
@@ -230,26 +231,80 @@ export function createChat(root, deps) {
   };
 }
 
-const HEIGHT_KEY = 'skydeck-chat-terminal-height';
+const FIXED_KEY = 'skydeck-chat-terminal-fixed';
 const LEAST_PX = 80;
+const FIT_MS = 150;
+const FIT_SHARE = 0.7;
+const FALLBACK_SHARE = 0.4;
+const EDGE_PX = 4;
 
 /**
- * The bar between the chat and the terminal under it: a drag sets the terminal's height, kept in
- * this browser profile for every session; a double click goes back to the default.
+ * @typedef {object} FitView
+ * @property {() => string[] | null} screenRows the shown terminal's screen, a text per row
+ * @property {(rows: number) => number | null} heightFor CSS pixels for `rows` rows
+ */
+
+/**
+ * The terminal under the chat. By default it fits Claude Code's input block (web/chat-fit.js):
+ * the terminal keeps the whole height below the header — the program's size does not change —
+ * and its box shows only the rows of the prompt box, its status line or a menu; the chat gets
+ * the rest. A drag on the bar sets a fixed height instead, kept in this browser profile for
+ * every session; a double click goes back to the fit.
  * @param {HTMLElement} bar
  * @param {HTMLElement} zone
+ * @param {HTMLElement} chat
  * @param {HTMLElement} terminal
+ * @param {FitView} view
  * @param {(key: string, value?: string) => string | null} stored this profile's storage, null
  *   when it cannot be read; an empty value forgets the key
  */
-export function chatSplit(bar, zone, terminal, stored) {
-  /** @param {number | null} px */
-  const set = (px) => {
-    if (px === null) zone.style.removeProperty('--chat-term-height');
-    else zone.style.setProperty('--chat-term-height', `${Math.round(px)}px`);
+export function chatSplit(bar, zone, chat, terminal, view, stored) {
+  /** @param {string} name @param {number | null} px */
+  const css = (name, px) => {
+    if (px === null) zone.style.removeProperty(name);
+    else zone.style.setProperty(name, `${Math.round(px)}px`);
   };
-  const kept = Number(stored(HEIGHT_KEY));
-  set(Number.isFinite(kept) && kept >= LEAST_PX ? kept : null);
+  /** @param {number | null} px */
+  const fixed = (px) => {
+    zone.dataset['chatFit'] = px === null ? 'on' : 'off';
+    css('--chat-term-full', null);
+    css('--chat-term-below', null);
+    css('--chat-term-height', px);
+  };
+  const kept = Number(stored(FIXED_KEY) || NaN);
+  fixed(Number.isFinite(kept) && kept >= LEAST_PX ? kept : null);
+
+  const fit = () => {
+    if (
+      zone.dataset['chatFit'] !== 'on' ||
+      zone.dataset['chat'] !== 'on' ||
+      zone.dataset['pane'] !== 'terminal'
+    ) {
+      return;
+    }
+    const rows = view.screenRows();
+    const one = view.heightFor(1);
+    const all = rows === null ? null : view.heightFor(rows.length);
+    const full = chat.offsetHeight + bar.offsetHeight + terminal.offsetHeight;
+    if (rows === null || rows.length < 2 || one === null || all === null || !(full > 0)) {
+      return;
+    }
+    const cell = (all - one) / (rows.length - 1);
+    const xterm = terminal.querySelector('.xterm');
+    const padTop = xterm === null ? 0 : parseFloat(getComputedStyle(xterm).paddingTop) || 0;
+    const block = fitRows(rows, (full * FIT_SHARE) / cell);
+    css('--chat-term-full', full);
+    if (block === null) {
+      css('--chat-term-below', 0);
+      css('--chat-term-height', full * FALLBACK_SHARE);
+      return;
+    }
+    const end = padTop + (block.bottom + 1) * cell + EDGE_PX;
+    css('--chat-term-below', Math.max(0, full - end));
+    css('--chat-term-height', (block.bottom - block.top + 1) * cell + EDGE_PX);
+  };
+  setInterval(fit, FIT_MS);
+
   /** @type {number | null} */
   let dragged = null;
   bar.addEventListener('pointerdown', (event) => {
@@ -264,16 +319,17 @@ export function chatSplit(bar, zone, terminal, stored) {
       LEAST_PX,
       Math.min(most, terminal.getBoundingClientRect().bottom - event.clientY),
     );
-    set(dragged);
+    fixed(dragged);
   });
   const end = () => {
-    if (dragged !== null) stored(HEIGHT_KEY, String(Math.round(dragged)));
+    if (dragged !== null) stored(FIXED_KEY, String(Math.round(dragged)));
     dragged = null;
   };
   bar.addEventListener('pointerup', end);
   bar.addEventListener('pointercancel', end);
   bar.addEventListener('dblclick', () => {
-    stored(HEIGHT_KEY, '');
-    set(null);
+    stored(FIXED_KEY, '');
+    fixed(null);
+    fit();
   });
 }
