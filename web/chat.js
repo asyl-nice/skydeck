@@ -5,7 +5,7 @@
 /** @import { ChatMessage, ChatPayload, ResultMessage } from '../src/window/protocol.ts' */
 import { fitRows } from './chat-fit.js';
 import { build } from './chat-markdown.js';
-import { stepKind, stepsPhrase } from './chat-steps.js';
+import { stepKind, stepLine, stepsPhrase } from './chat-steps.js';
 
 const POLL_MS = 1000;
 const HIDDEN_POLL_MS = 5000;
@@ -91,6 +91,23 @@ export function createChat(root, deps) {
     return details;
   };
 
+  /**
+   * A step's line: its verb, what it acted on, the lines it added and removed, and its state
+   * unless it went well.
+   * @param {{ verb: string, object: string, added: number, removed: number }} line
+   * @param {string} state
+   */
+  const stepParts = (line, state) => {
+    const parts = [];
+    if (line.verb !== '') parts.push(el('span', 'chat-step-verb', line.verb));
+    if (line.object !== '')
+      parts.push(el('span', line.verb === '' ? 'chat-step-verb' : 'chat-step-object', line.object));
+    if (line.added > 0) parts.push(el('span', 'chat-step-added', `+${line.added}`));
+    if (line.removed > 0) parts.push(el('span', 'chat-step-removed', `-${line.removed}`));
+    if (state !== '✓') parts.push(el('span', 'chat-tool-state', state));
+    return parts;
+  };
+
   /** @param {ChatMessage} m @returns {HTMLElement} */
   function draw(m) {
     const when = m.ts === null ? '' : new Date(m.ts).toLocaleString();
@@ -116,7 +133,7 @@ export function createChat(root, deps) {
         more(m, node);
         break;
       case 'thinking':
-        node = fold(m, 'Thinking', m.text ?? '', 'chat-msg chat-thinking');
+        node = fold(m, 'Thought', m.text ?? '', 'chat-msg chat-thinking');
         node.dataset.step = stepKind('thinking');
         node.dataset.state = '✓';
         break;
@@ -125,12 +142,10 @@ export function createChat(root, deps) {
         const details = /** @type {HTMLDetailsElement} */ (
           el('details', `chat-msg chat-tool${m.isError === true ? ' chat-error' : ''}`)
         );
+        const line = stepLine(m.name ?? '', m.summary ?? '', m.input ?? '');
         const summary = el('summary', '');
-        summary.append(
-          el('span', 'chat-tool-name', m.name ?? ''),
-          el('span', 'chat-tool-summary', m.summary ?? ''),
-          el('span', 'chat-tool-state', state),
-        );
+        summary.title = `${m.name ?? ''} ${m.summary ?? ''}`;
+        summary.append(...stepParts(line, state));
         details.append(summary, el('pre', 'chat-pre', m.input ?? ''));
         if ((m.inputMore ?? 0) > 0)
           details.append(el('div', 'chat-more', `… ${m.inputMore} more characters`));
@@ -144,6 +159,8 @@ export function createChat(root, deps) {
         node = details;
         node.dataset.step = stepKind(m.name ?? '');
         node.dataset.state = state;
+        node.dataset.added = String(line.added);
+        node.dataset.removed = String(line.removed);
         break;
       }
       default: {
@@ -201,10 +218,23 @@ export function createChat(root, deps) {
       const kinds = steps.map((step) => /** @type {HTMLElement} */ (step).dataset.step ?? '');
       const states = steps.map((step) => /** @type {HTMLElement} */ (step).dataset.state ?? '');
       const state = states.includes('…') ? '…' : states.includes('✗') ? '✗' : '✓';
+      /** @param {string} key */
+      const total = (key) =>
+        steps.reduce(
+          (n, step) => n + Number(/** @type {HTMLElement} */ (step).dataset[key] ?? 0),
+          0,
+        );
       const summary = /** @type {HTMLElement} */ (group.querySelector('summary'));
       summary.replaceChildren(
-        el('span', 'chat-tool-summary', stepsPhrase(kinds)),
-        el('span', 'chat-tool-state', state),
+        ...stepParts(
+          {
+            verb: stepsPhrase(kinds),
+            object: '',
+            added: total('added'),
+            removed: total('removed'),
+          },
+          state,
+        ),
       );
       group.classList.toggle('chat-error', state === '✗');
     }

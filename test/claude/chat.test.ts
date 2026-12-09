@@ -75,7 +75,7 @@ test('records become messages; meta, side chains and unknown records are left ou
       ['system', 'command', '/pr-fix 7'],
       ['thinking', null, 'hm'],
       ['agent', null, '**done**'],
-      ['tool', null, 'ls -la'],
+      ['tool', null, 'list'],
     ],
   );
   assert.equal(chat.messages[1]?.typed, true);

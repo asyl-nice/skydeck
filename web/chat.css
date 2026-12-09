@@ -3,7 +3,9 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 12px 16px 16px;
+  padding: 16px 24px 24px;
+  font-size: 14.5px;
+  line-height: 1.6;
   color: var(--text);
   background: var(--bg);
 }
@@ -56,7 +58,7 @@
 .chat-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 14px;
 }
 .chat-problem {
   margin-bottom: 8px;
@@ -82,7 +84,13 @@
 .chat-agent pre,
 .chat-agent blockquote,
 .chat-agent table {
-  margin: 0 0 8px;
+  margin: 0 0 10px;
+}
+.chat-agent > :last-child {
+  margin-bottom: 0;
+}
+.chat-agent li + li {
+  margin-top: 4px;
 }
 .chat-agent h3,
 .chat-agent h4,
@@ -94,8 +102,7 @@
   white-space: pre-wrap;
 }
 .chat-agent code,
-.chat-pre,
-.chat-command {
+.chat-pre {
   font-family: var(--term-font);
   font-size: 0.92em;
 }
@@ -130,12 +137,22 @@
 }
 .chat-agent a {
   color: var(--accent);
+  text-decoration: underline;
 }
+/* Steps as Claude's app draws them: a grey line with a chevron after it; a run opens into a
+   framed list, a line per step. */
 .chat-steps-body {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  margin: 4px 0 0 14px;
+  margin-top: 6px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.chat-steps-body > * {
+  padding: 8px 12px;
+}
+.chat-steps-body > * + * {
+  border-top: 1px solid var(--line);
 }
 .chat-steps,
 .chat-tool,
@@ -143,23 +160,51 @@
 .chat-notice {
   color: var(--dim);
 }
-.chat-steps summary,
-.chat-tool summary,
-.chat-thinking summary,
-.chat-notice summary {
+.chat-steps > summary,
+.chat-tool > summary,
+.chat-thinking > summary,
+.chat-notice > summary {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  list-style: none;
   cursor: pointer;
 }
-.chat-tool-name {
-  font-weight: 600;
-  margin-right: 8px;
+:is(.chat-steps, .chat-tool, .chat-thinking, .chat-notice) > summary::-webkit-details-marker {
+  display: none;
+}
+:is(.chat-steps, .chat-tool, .chat-thinking, .chat-notice) > summary::after {
+  content: '›';
+  flex: none;
+  transition: transform 0.1s;
+}
+:is(.chat-steps, .chat-tool, .chat-thinking, .chat-notice)[open] > summary::after {
+  transform: rotate(90deg);
+}
+:is(.chat-steps, .chat-tool, .chat-thinking, .chat-notice) > summary:hover {
   color: var(--text);
 }
-.chat-tool-summary {
-  font-family: var(--term-font);
-  font-size: 0.92em;
+.chat-step-verb,
+.chat-step-object {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-step-object {
+  color: var(--text);
+}
+.chat-step-added {
+  flex: none;
+  color: #3fb950;
+}
+.chat-step-removed {
+  flex: none;
+  color: var(--crash);
 }
 .chat-tool-state {
-  margin-left: 8px;
+  flex: none;
 }
 .chat-error,
 .chat-error .chat-tool-state {
@@ -167,9 +212,9 @@
 }
 .chat-command {
   align-self: flex-end;
-  padding: 2px 8px;
-  border-radius: 10px;
-  border: 1px solid var(--edge);
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--text) 8%, var(--bg));
   color: var(--accent);
 }
 .chat-line,

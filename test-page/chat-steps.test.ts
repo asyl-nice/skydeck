@@ -75,10 +75,10 @@ test('a run of two or more steps is one fold that says what they did, kept throu
     return { shots, opened };
   });
   assert.deepEqual(shots.shots, [
-    'chat-user [Ran a command, read a file✓ 2]',
+    'chat-user [Ran a command, read a file 2]',
     'chat-user [Ran 2 commands, read a file… 3]',
-    'chat-user [Ran 2 commands, read a file✓ 3] chat-agent',
-    'chat-user [Ran 2 commands, read a file✓ 3] chat-agent [Searched once, edited a file, thought✓ 3]',
+    'chat-user [Ran 2 commands, read a file 3] chat-agent',
+    'chat-user [Ran 2 commands, read a file 3] chat-agent [Searched once, edited a file, thought 3]',
   ]);
   assert.equal(shots.opened, true, 'the fold stays open through an update');
 });

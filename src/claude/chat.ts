@@ -257,9 +257,12 @@ export function foldRecord(entry: ChatEntry, record: Record_, line: [number, num
               : JSON.stringify(raw, null, 2);
         const { text: t, more } = clip(input);
         const questions = name === 'AskUserQuestion' ? rec(raw)?.questions : undefined;
+        const description = name === 'Bash' ? str(rec(raw)?.description) : null;
         const summary = Array.isArray(questions)
           ? sanitizeLines(questions.map((q) => str(rec(q)?.question) ?? '').join(' · '))
-          : toolSummary(raw);
+          : description !== null && description.trim() !== ''
+            ? sanitizeLines(description.split('\n')[0]?.slice(0, 160) ?? '')
+            : toolSummary(raw);
         const tool = add(entry, str(b.id) ?? id, ts, {
           role: 'tool',
           name: sanitizeLines(name),
