@@ -84,6 +84,42 @@ test('the chat view', async (t) => {
   );
 
   await t.test(
+    "the bar's lock: locked, a drag moves nothing; unlocked, a drag fixes the height; locked again, a double click keeps it",
+    async (t) => {
+      const l = await launched(t, chromium);
+      await l.page.setViewportSize({ width: 1400, height: 900 });
+      await l.page.click('#chat-button');
+      l.d.resumable(S1);
+      await resumeHere(l.page, S1);
+      await untilScreen(l.page, promptOf(S1));
+      const bar = l.page.locator('#chat-bar');
+      const drag = async () => {
+        const box = await bar.boundingBox();
+        assert.ok(box !== null, 'the bar is shown');
+        await l.page.mouse.move(box.x + 100, box.y + 3);
+        await l.page.mouse.down();
+        await l.page.mouse.move(box.x + 100, box.y - 200, { steps: 4 });
+        await l.page.mouse.up();
+      };
+      const fit = () =>
+        l.page.evaluate(() => document.getElementById('right-zone')?.dataset['chatFit']);
+      const lock = l.page.locator('#chat-bar .chat-bar-lock');
+      assert.equal(await lock.textContent(), '🔒');
+      await drag();
+      assert.equal(await fit(), 'on', 'locked: the drag moved nothing');
+      await lock.click();
+      await drag();
+      assert.equal(await fit(), 'off', 'unlocked: the drag fixed a height');
+      await lock.click();
+      const box = await bar.boundingBox();
+      assert.ok(box !== null);
+      await l.page.mouse.dblclick(box.x + 100, box.y + 3);
+      assert.equal(await fit(), 'off', 'locked: the double click kept the height');
+      assert.deepEqual(l.problems, []);
+    },
+  );
+
+  await t.test(
     'with window.oneLineHeader the header is one line without the chat too; without it, four',
     async (t) => {
       const heights: number[] = [];

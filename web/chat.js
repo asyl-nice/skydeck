@@ -285,6 +285,7 @@ export function createChat(root, deps) {
 }
 
 const FIXED_KEY = 'skydeck-chat-terminal-fixed';
+const UNLOCKED_KEY = 'skydeck-chat-split-unlocked';
 const LEAST_PX = 80;
 const FIT_MS = 150;
 const FIT_SHARE = 0.7;
@@ -302,7 +303,8 @@ const EDGE_PX = 4;
  * the terminal keeps the whole height below the header — the program's size does not change —
  * and its box shows only the rows of the prompt box, its status line or a menu; the chat gets
  * the rest. A drag on the bar sets a fixed height instead, kept in this browser profile for
- * every session; a double click goes back to the fit.
+ * every session; a double click goes back to the fit. The bar's lock (locked unless unlocked in
+ * this profile) keeps a stray press from moving it.
  * @param {HTMLElement} bar
  * @param {HTMLElement} zone
  * @param {HTMLElement} chat
@@ -358,9 +360,33 @@ export function chatSplit(bar, zone, chat, terminal, view, stored) {
   };
   setInterval(fit, FIT_MS);
 
+  const lock = bar.ownerDocument.createElement('button');
+  lock.type = 'button';
+  lock.className = 'chat-bar-lock';
+  lock.tabIndex = -1;
+  lock.addEventListener('mousedown', (event) => event.preventDefault());
+  /** @param {boolean} locked */
+  const setLocked = (locked) => {
+    bar.dataset['locked'] = String(locked);
+    lock.textContent = locked ? '🔒' : '🔓';
+    lock.title = locked
+      ? "Unlock the terminal's height, to drag it"
+      : "Lock the terminal's height where it is";
+  };
+  setLocked(stored(UNLOCKED_KEY) !== '1');
+  lock.addEventListener('pointerdown', (event) => event.stopPropagation());
+  lock.addEventListener('dblclick', (event) => event.stopPropagation());
+  lock.addEventListener('click', () => {
+    const locked = bar.dataset['locked'] !== 'true';
+    stored(UNLOCKED_KEY, locked ? '' : '1');
+    setLocked(locked);
+  });
+  bar.append(lock);
+
   /** @type {number | null} */
   let dragged = null;
   bar.addEventListener('pointerdown', (event) => {
+    if (bar.dataset['locked'] === 'true') return;
     bar.setPointerCapture(event.pointerId);
     dragged = terminal.getBoundingClientRect().height;
     event.preventDefault();
@@ -381,6 +407,7 @@ export function chatSplit(bar, zone, chat, terminal, view, stored) {
   bar.addEventListener('pointerup', end);
   bar.addEventListener('pointercancel', end);
   bar.addEventListener('dblclick', () => {
+    if (bar.dataset['locked'] === 'true') return;
     stored(FIXED_KEY, '');
     fixed(null);
     fit();
