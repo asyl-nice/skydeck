@@ -100,6 +100,7 @@ import { blockInfo, movedMru, movedWith, paneFor, sessionRow } from './pane.js';
 import { createRestartDialog } from './restart-dialog.js';
 import { ACTION_LOST, noRestartText, offersRestart } from './restart-text.js';
 import { cutWords } from './search-text.js';
+import { createStatusButtons } from './buttons.js';
 import { createShellPanel } from './shell-panel.js';
 import { LEAST_FALLBACK, MIN_ROWS } from './shell-panel-split.js';
 import { shellPress, shellRefusedText } from './shell-panel-text.js';
@@ -468,6 +469,10 @@ const help = createHelp(dom.help, {
   },
 });
 const toast = createToast(dom.toast);
+const statusButtons = createStatusButtons(dom.switchButton, {
+  act: (action) => act(action),
+  tell: (text) => toast.show(text, null),
+});
 const editor = createEditor(dom.editor, {
   act: (action) => act(action),
   toast: (text, undo) => toast.show(text, undo),
@@ -2415,6 +2420,7 @@ function received(message) {
     case 'list': {
       const before = state.list;
       state.list = message;
+      statusButtons.configured(message.statusButtons ?? 0);
       // F40 (S2 12.9): the selection follows the terminal that showed it to its new session (after
       // `/clear`), so that the same terminal stays shown under the new session's header.
       const followed = state.caption === null ? movedWith(before, message, state.selected) : null;
@@ -2889,6 +2895,7 @@ function render() {
           state.list?.terminals ?? [],
           state.newOpen,
           sessionRow(state.list, state.selected), // E13: also a session the list does not show
+          state.list?.watches ?? [],
         );
   const exit = pane.kind === 'terminal' ? (state.exits.get(pane.term.id) ?? null) : null;
   // `list.selected` when it is the pane's session, for every pane (plan D 2.4, ruled on review B).
@@ -2909,6 +2916,7 @@ function render() {
   );
   state.pane = pane;
   renderShell(pane);
+  dom.rightZone.dataset.header = state.list?.oneLineHeader === true ? 'line' : 'lines';
   // F22: the right side's line while nothing is shown there and the list holds no session at all.
   const blank = pane.kind === 'none' && holdsNoSession(state.list, state.view.filter);
   if (dom.rightNone.hidden === blank) {
@@ -2925,8 +2933,10 @@ function render() {
     state.lowFlip = null;
   }
   dom.rightZone.dataset.pane = pane.kind;
-  dom.rightZone.dataset.paneTerm = pane.kind === 'terminal' ? pane.term.id : '';
-  terminalView.show(pane.kind === 'terminal' ? pane.term : null);
+  const shownTerm =
+    pane.kind === 'terminal' ? pane.term : pane.kind === 'watch' ? pane.watch : null;
+  dom.rightZone.dataset.paneTerm = shownTerm?.id ?? '';
+  terminalView.show(shownTerm);
   cards.hide();
   switch (pane.kind) {
     case 'terminal':
@@ -2940,6 +2950,11 @@ function render() {
     case 'elsewhere':
       cards.header(pane.row, selected, null, listNow);
       cards.elsewhere(pane.row);
+      carry.render(pane.row, selected?.carryOver ?? null);
+      break;
+    case 'watch':
+      cards.header(pane.row, selected, null, listNow);
+      cards.watchBar(pane.watch);
       carry.render(pane.row, selected?.carryOver ?? null);
       break;
     case 'resume':

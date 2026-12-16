@@ -747,6 +747,17 @@ directory, so no "UNC path" warning), and the arguments:
 --no-default-browser-check
 ```
 
+With configuration `window.appId` (an Edge app id, 32 letters a–p; default `null`) the first
+argument is two: `--app-id=<id>` and `--app-launch-url-for-shortcuts-menu-item=http://127.0.0.1:<port>/#t=<launch token>`.
+Edge then opens skydeck installed as an app in the window's profile, at the same address with the
+same token, and only such an app gets the window controls overlay that lets the page's title bar
+take Edge's place (12.12); an `--app` window never does. The id is Edge's own and is not derived
+from the address, so it is configured, not computed; what Edge does with an id that is not
+installed in the profile was not tried (`skydeck window` then waits for a page as always). An Edge
+on the same profile started with other rights (the window's Edge is started elevated, one from the
+Start menu or Win+R is not) makes Edge ask whether to restart the running one; Yes restarts it,
+and the sessions keep running, as they do whenever the window closes.
+
 `msedge.exe` hands off to an Edge that already runs on the same profile folder and exits at once
 (section 21), so its exit says nothing about the window; whether a page connected is what
 `skydeck window` waits for. It always passes the same port and profile folder.
@@ -1728,8 +1739,10 @@ process the window ends without being asked each time (design 2, principle 6).
 A session whose holder belongs to no terminal of the window runs in another terminal. The window
 lists it with the mark "running in another terminal" and, when selected, shows a card with the
 holder's pid, its terminal device (from `/proc/<pid>/fd/0`, when readable) and the project
-directory. It cannot be shown or typed into: the pty belongs to the other terminal, and taking it
-over would need `ptrace` or stealing input (section 21). It is never taken over. The resume guard
+directory. It cannot be typed into: the pty belongs to the other terminal, and taking it over would
+need `ptrace` or stealing input (section 21). It is never taken over. When that terminal is a tmux
+pane, the card's `Watch (read-only)` shows it in the window without typing into it (7.11); the
+button shows only for a terminal device (`/dev/pts/…`, `/dev/tty…`). The resume guard
 (design 7.6) is unchanged, so the window's Resume refuses it while it runs, with the guard's own
 message. Once it has ended it is a session like any other and can be resumed into the window.
 
@@ -1940,6 +1953,38 @@ nothing. Any keeper that may live unheld keeps a found shell whose owner is in d
 running for as long: nothing ends it, and each server start looks again. After WSL stops a shell is
 gone and is not restored. A switch back to a build before shells leaves them running and unseen
 (7.7).
+
+### 7.11 Watching a session in tmux
+
+The developer's ask: a session started in a tmux pane outside the window can be watched in it.
+A **watch** is a third kind of keeper (`src/window/watches.ts`): its program is a tmux client,
+read-only, on that pane's window.
+
+- **The pane.** `act watch` names the session only. The server takes the session's terminal device
+  from 7.9 and runs `tmux list-panes -a -F '#{pane_tty}:#{session_id}:#{window_index}:#{pane_index}:#{session_name}'`
+  (`:` parts the fields: no session name holds one, and tmux prints a tab as `_` without a UTF-8
+  locale). Sessions named `skydeck-watch-…` are skipped. Not in tmux, no tmux on `PATH`, no device:
+  a refusal in plain words. Only the default tmux server is reached (the environment of 7.4, which
+  drops `TMUX` and `TMUX_PANE`).
+- **The client.** `tmux new-session -t <$session_id> -s skydeck-watch-<id> -f read-only,ignore-size ; set-option -t =skydeck-watch-<id>: destroy-unattached on ; select-window -t =skydeck-watch-<id>:<window>`:
+  a session grouped with the pane's shares its windows but has its own current window, so the
+  developer's clients stay on theirs; `read-only` makes tmux ignore keys; `ignore-size` leaves the
+  window its size while another client is attached (with none, tmux sizes it to the watch until a
+  client comes back); `destroy-unattached` removes the grouped session with the client. No pane is
+  selected: the active pane is the window's, shared. Its session's id, not its name, is the target:
+  a name matches as a prefix.
+- **The keeper.** Its meta is `{ kind: "watch", sessionId, target, openedNs, build, dir }`; its spec
+  names the program (`file`, tmux's absolute path) and holds no lock, as a shell's (7.10); its pid
+  line carries ` shell`, so it holds no slot. The registry keeps it as a shell without an owner:
+  never in `list()` or `shells()`, no end rule of 7.10; input to it is dropped (a second guard
+  after `read-only`). After a server restart it is found again and listed.
+- **The end.** Stop on its bar (`act unwatch`), its tmux session or window going, or its session not
+  running in another terminal at two refreshes in a row (the first after a restart may not tell
+  yet) hang it up as a shell is ended. A switch back to a build before watches refuses a watch
+  keeper's hello and keeps it as an unseen shell keeper, so no shell opens until it ends: `tmux
+  kill-session -t skydeck-watch-<id>` ends it.
+  After it the pane's tmux session can stay in a group of one (`tmux ls` says `(group …)`); a
+  session killed while watched keeps its windows in the grouped one until Stop.
 
 ## 8. Protocols
 
@@ -2262,7 +2307,11 @@ Page → server (after `hello` and `start`, 8.2.2):
 | `env-hint-seen` | — | Issue #234, 5.2: the × of the bar of a changed startup file: the server stores the modification time of the file it shows (`kv window_env_hint_dismissed`, 10.2) and every page gets `env-hint` null; the bar shows again only for a file modified later. It names nothing — no path, no time: what is dismissed is what the server shows. With nothing shown it changes nothing and answers `ok`; a busy store is the busy refusal, and the bar stays. |
 | `carry-over` | `sessionId` (the new session), `rev` (16 lower-case hexadecimal digits: the offer as drawn, `list.selected.carryOver.rev`), `fields` (0 to 5 distinct names of `label`, `group`, `ticket`, `note`, `prs`: the ticked ones), `done` (a boolean: `mark the old one done` ticked) | Follow-up F40, 12.6, design 7.1: in one transaction the server computes the offer again from the store and copies the ticked fields from the old session to the new one and, with `done`, marks the old one done; every page's `list` follows. Refused, nothing written, with the words as the result's error: a session the store does not know; `this offer was answered or dismissed already`; `there is nothing to carry over to this session any more` (no `clear` link from after the first start with F40, or nothing left to carry); `the sessions changed since this offer was drawn; look at it again` (`rev` is not the offer's now, or a name or `done` that the offer does not offer); `nothing is ticked: tick what to carry over, or close the offer with ×`; `cleanLabel`'s and `cleanGroup`'s refusals; a busy store. |
 | `dismiss-carry-over` | `sessionId` | Follow-up F40, 12.6: the bar's ×: the offer of that session ends for good, nothing copied; `ok` also when it was answered already (sent twice, or from two windows), and then nothing is written. Refused, nothing written, with `there is no offer to dismiss for this session` for a session without a `clear` link from after the first start with F40. |
+| `watch` | `sessionId` | 7.11: a read-only watch of a session that runs in another terminal's tmux pane; `ok` once its tmux client runs, or when one runs already, else the refusal's words. The pane, the program and its arguments are the server's. The list's `watches` (`id`, `sessionId`, `target`, `state`, `cols`, `rows`, `ownsSize`) names each; its stream is attached by id. |
+| `unwatch` | `term` | 7.11: ends that watch; `ok` also for an id that is no watch. |
 | `shell` | `term` (a terminal id), `cols`, `rows` (the shell's first size) | Issue #199, 7.10: opens a shell under the window's session terminal `term` (`src/window/shells.ts`, 7.10's opening rules): the account's login shell, in that terminal's folder, with the environment of 7.4; answered `ok` once its program runs (or when the terminal has a shell already: nothing is started), else the refusal's words. The act names only the terminal: the program, its argument, its folder and its environment are the server's, and no field of it can carry one (15.1). No act hides, shows or ends a shell: shown and hidden is each page's (12.6), the end is the shell's `exit` or its session's (7.10). |
+| `buttons` | — | The title bar's status buttons (`buttons` in config.json, `src/window/buttons.ts`): each one's last answer — its label, colour, lines, actions, the action that runs (`busy`) and the last text to tell (`notice`, counted up) — answered `ok` with `buttons`; an empty list without any. The page asks only when the list's `statusButtons` is above 0. |
+| `button-action` | `index`, `action` | Starts the action `action` of the button at `index`: its program is run with `action <action>` (at most 180 s), then `status` again; answered at once, refused for an unknown button or action, or while the button runs one. |
 
 An unknown kind or field is refused, and so is a string over its limit (in UTF-8 bytes: paths and
 URLs 4,096 — a `ticket`'s `text` too —, `input.data` 64 KiB, a note's `text` and `base` 64 KiB
@@ -2662,6 +2711,11 @@ page's button (`card-button`) without room above and below its text, so a bar of
 higher than with the × alone. Open takes about 65 px of the bar's width from its text, so a
 target of middling length wraps onto a second line, and covers one more row, a little earlier than
 before Open (a long target wraps either way). No other bar has it.
+
+While the program has turned on mouse reporting, a Ctrl+click on a link is the page's alone: it is
+not reported to the program. Claude Code with `"tui": "fullscreen"` reports clicks and opens a
+clicked link itself, so a reported Ctrl+click opened every link twice. A plain click, and a
+Ctrl+click off a link, still reach the program.
 The server opens a URL only when it is at most 2,048 characters, parses as a URL with scheme `http`
 or `https`, and is still at most 2,048 characters once the WHATWG URL parser has re-serialised it
 (so it cannot start with `-`; percent-encoding can make it several times longer, and the
@@ -5543,7 +5597,9 @@ default: a picture, and PNG files of 16, 32, 48, 192 and 512 pixels (the 192 and
 maskable icons) and a `favicon.ico` made from it and committed beside it in `web/icons/` (no build
 step: the files are made once from the picture and committed). `index.html` names the favicon
 (`<link rel="icon">`) and the manifest (`<link rel="manifest">`), whose `name` and `short_name` are
-`skydeck`, `display` `standalone`, and `icons` the PNGs. Whether Edge's app window and its taskbar
+`skydeck`, `display` `standalone`, `display_override` `["window-controls-overlay"]` (the page's
+title bar takes the place of Edge's where Edge allows it, see `web/style.css` `.titlebar`), and
+`icons` the PNGs. Whether Edge's app window and its taskbar
 button show it, and whether it is sharp there, is check W3. Low priority: stage E (19).
 
 As built (stage E, plan E14; the picture changed by follow-ups F10, F12 and F14, 2026-11-17 and
@@ -5631,7 +5687,7 @@ pixels):
   one resized there; W3 asks whether the icon is sharp in the taskbar at the display's scaling. Edge
   may keep the old icon until the window is opened anew.
 - **The manifest and the page** are as before: `web/manifest.webmanifest` holds `name`,
-  `short_name`, `display` and the seven PNGs, each `src` under the versioned path; it is served at
+  `short_name`, `display`, `display_override` and the seven PNGs, each `src` under the versioned path; it is served at
   `/manifest.webmanifest` with the build put in, and the ICO at `/favicon.ico` (8.2.1). `index.html`
   names the favicon by its versioned path (`/assets/<build>/web/icons/favicon.ico`, with the
   thirteen sizes, `sizes="16x16 20x20 24x24 28x28 30x30 32x32 36x36 40x40 42x42 48x48 54x54 60x60
@@ -5717,7 +5773,7 @@ screen's describe Advanced, which keeps F36's screen whole.
   (`settings`, 8.2.3), a text being typed keeping its text. Until an opening's answer comes, the
   rows show the values the last opening drew, and can be used; a text typed meanwhile is kept when
   the answer is drawn.
-- **Advanced.** The screen ends with a closed section, a button `Advanced (14 more settings)` (the
+- **Advanced.** The screen ends with a closed section, a button `Advanced (16 more settings)` (the
   count of the server's table's keys the short screen does not show), closed again at each opening
   of the screen and opened and closed by a click, Enter or Space. Opened, it holds F36's screen of
   those settings, as the bullets below say.
@@ -5762,7 +5818,7 @@ screen's describe Advanced, which keeps F36's screen whole.
   holds 14).
   Shown only, its value as text and `names a program: it is changed in the file only` (`names a
   folder`, `is the window's port`): `claudeHome`, `claudeCommand`, `ticketStatus`, `window.port`,
-  `window.edge`, `window.profileDir`.
+  `window.edge`, `window.profileDir`, `window.appId`.
 - **When a change applies.** At once — the running server reads it at each use, and the change is
   put into its configuration: `groupPattern` and `ticketUrl` (the rows are loaded again at once: the
   next list, the next link, the next ticket set, the next read of a status), `prRefreshMinutes` and
@@ -6487,6 +6543,7 @@ New keys, all optional:
 | `window.port` | `47613` | The server's port on `127.0.0.1` (5.2). A whole number from 1 to 65535: 0 ("the system picks") is not a setting; tests give it to the server directly (17). |
 | `window.edge` | `"/mnt/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"` | The Edge program (5.3; and links with `window.links` `"edge"`, 9.6). An absolute path. |
 | `window.profileDir` | `null` | The Windows folder of the window's Edge profile (5.4). `null`: derived. An absolute Windows path (`<letter>:\…`). |
+| `window.appId` | `null` | The id of skydeck installed as an Edge app in the window's profile (5.3): 32 letters from a to p. `null`: the `--app` window. |
 | `window.keepAlive` | `"wsl"` | `"wsl"` or `"off"` (6.1). |
 | `window.links` | `"default"` | Ruled by the lead. Where the links the window opens go (9.6): `"default"`, the Windows default browser (`rundll32.exe url.dll,FileProtocolHandler <url>`), or `"edge"`, `window.edge` in the user's own Edge profile. Anything else is refused as every key of the file is: `<file>: "window.links" must be "default" or "edge"`. |
 | `window.updateCheck` | `"hourly"` | Follow-up F38. `"15min"`, `"hourly"`, `"daily"`: the window's server looks for a newer skydeck when it starts, then 15 minutes, an hour or a day after its last check, and an hour after one that failed (15 minutes with `"15min"`) (16.5, "The window's check": a `git fetch` of skydeck's own checkout; nothing is applied without a click); `"off"`: only Check now in the settings screen looks (12.13). A file without the key checks every hour; one that says `"daily"` or `"off"` keeps it (the owner's decision of 2026-11-24). Read at each tick, so a change in the settings screen applies at once. Anything else is refused as every key of the file is: `<file>: "window.updateCheck" must be "off", "15min", "hourly" or "daily"`. |
@@ -6494,6 +6551,7 @@ New keys, all optional:
 | `window.webAddresses` | `"links"` | The owner's suggestion of 2026-11-25 on #216 (issue #219): a choice in Settings, links by default. How Claude Code shows a web address in the window's terminals (7.4): `"links"`, a program the window terminal starts gets `FORCE_HYPERLINK=1`, and Claude Code draws a URL in blue as an OSC 8 link and a Markdown link as its text alone; `"text"`, `FORCE_HYPERLINK` is left as the server's environment has it, and Claude Code prints them as plain text. A `FORCE_HYPERLINK` in the server's environment wins either way. Read at each program's start, so a change in the settings screen applies to the next session started; a running one keeps its environment (12.13). `"links"` or `"text"` only: `<file>: "window.webAddresses" must be "links" or "text"`. |
 | `window.envHint` | `"on"` | Issue #234. `"on"`: the window shows a bar when a startup file of the user's login shell was modified after the window's server took its environment, and says how to apply the change (5.2); `"off"`: no bar, and the window makes no check for it (`doctor`'s line, 16.3, does not follow the setting). Read at each check, and a change in the settings screen checks at once: `off` takes a shown bar away, `on` looks again (12.13). `"on"` or `"off"` only: `<file>: "window.envHint" must be "on" or "off"`. |
 | `window.sessionHint` | `"on"` | Issue #236. `"on"`: a program a window terminal starts and a session's shell get `SKYDECK_WINDOW=1`, so that the hook gives a session that starts there one constant line of context: its environment is a copy, and `skydeck doctor` says why a command fails only there (design.md 5.1); `"off"`: they get `SKYDECK_WINDOW=quiet`, and the hook says nothing (7.4). Read when a program or shell is started: one that runs keeps the value it got (12.13). The line reaches a session only through the `SessionStart` command `skydeck install` writes now. `"on"` or `"off"` only: `<file>: "window.sessionHint" must be "on" or "off"`. |
+| `buttons` | `[]` | The fork's status buttons (`src/window/buttons.ts`): at most 4 `{ name, command, every }`, `command` a list of words as `ticketStatus`'s, `every` 5 to 3600 seconds (30). `<command> status` is run at the server's start and every `every` seconds, `<command> action <id>` on a click (the acts `buttons` and `button-action`, 8.2.3); each is run as a status command is (no shell, stdin closed, the home folder, 10 s for status and 180 s for an action, 16 KiB of output). Read at the server's start; shown only in Settings. |
 | `ticketUrl` | `null` | The details ruled by the lead. The address of a ticket, with `{key}` where its key goes (`"https://example.atlassian.net/browse/{key}"`): the group chip of the window's header opens it, and `skydeck show` prints it (12.5). `null`: no link. Accepted only with `{key}` exactly once, at most 2,048 characters, no white space, control character, `"` or backslash, and only when the URL parser, given two different keys in place of `{key}`, reads both as `http` or `https` without a user name or password (`skydeck show` would print it, and Edge's command line would carry it) and with the same host (a host the key went into would differ), and with no `%`, or `%` with one hex digit, right before `{key}` (a key would finish that escape): where the key stands among the address's parts is the parser's to decide, not the text's (`https:///{key}/x` and `https:{key}` are read with the key as the host, `https://{key}.example.net/` with it in the host, `https:///{key}@h/x` with it as the user name: all refused). Anything else is refused as every key of the file is: `<file>: "ticketUrl" must be null or an http or https address with {key} once, after its host`. |
 | `ticketStatus` | `[]` | Follow-up F19; the details ruled by the lead. The programs that read a ticket's status (12.5): a list of at most 8 rules, each exactly `{ "match": "<the start of an address>", "command": ["<program>", "<argument>", …] }`; the first rule whose `match` is the start of a ticket's address takes it, before GitHub's own reading of an issue's address. `match`: an `http` or `https` address, printable ASCII with no white space, at most 2,048 characters, with no user name or password, that starts with `<scheme>://<host>/` exactly as the URL parser writes them — scheme and host in lower case, a default port left out —, so that `https://tickets.example.com/` never takes `https://tickets.example.com.other.net/…` and a rule whose scheme or host could never match a stored address is refused instead of silently doing nothing (the rest of its path is not checked). `command`: 1 to 16 non-empty strings without control characters; `command[0]` is the program (a name on `PATH` or a path; a relative path is relative to the home directory), and in the other words every `{url}` becomes the address and every `{key}` the ticket's key (12.5; a rule whose command uses `{key}` is not run for an address that gives none); the program is run without a shell. No credential or token belongs in a rule: a program reads its secret from a file its owner keeps. Anything else is refused as every key of the file is, after `<file>: `: `"ticketStatus" must be a list of at most 8 rules`; `"ticketStatus[N]" must be an object with "match" and "command"`; `unknown key "ticketStatus[N].<key>"`; `"ticketStatus[N].match" must be the start of an http or https address, its scheme and host in lower case and followed by "/", at most 2,048 characters`; `"ticketStatus[N].command" must be a list of 1 to 16 non-empty strings without control characters`. Read at the server's start: after a change, `skydeck window --restart`. |
 | `ticketRefreshMinutes` | `10` | Follow-up F19. How long a ticket's status is left before the server reads it again (12.5, 10.1): a whole number of minutes from 1 to 1440, counted from the last attempt; a status whose category is `done` or `closed` is read again after 12 hours instead. Anything else is refused as every key of the file is: `<file>: "ticketRefreshMinutes" must be a whole number from 1 to 1440`. Read at the server's start; from follow-up F36 a change in the window's settings screen applies at once (12.13). |
@@ -7547,10 +7605,10 @@ marked **real claude** use a real session in a throwaway folder, as in manual-ch
 | W37 | A ticket on a throwaway session (follow-up F18): set by a whole link (`https://example.com/browse/TRY-1`, a host that opens nothing private), the header's third line starts with its chip `TRY-1 ↗`, its tooltip the address, a click opens it where links open (W12); set by a key only while `ticketUrl` is configured (else that step is skipped); removed with an empty text, the chip gone and `+ ticket` back; `skydeck show` prints `ticket:` while one is set. Every step checks the header's short id or the dialog's heading first; at the end the session has no ticket. | F18 | 12.5, 10.2 |
 | W38 | A ticket's status on the throwaway session (follow-up F19), asking no real tracker: a stand-in program the owner writes in a throwaway folder (`~/skydeck-try/status`, its three lines given) answers for a `ticketStatus` rule whose `match` is `https://example.com/try/`; the ticket `https://example.com/try/TRY-1` on the throwaway session shows `TRY-1 · In Progress ↗` in blue in the header and `In Progress` in the row's small chip; the answer changed to each category and ↻ pressed in the ticket dialog: `blocked` red, `review` amber, `doing` blue, `done` green, `todo` and `closed` grey; a failure (the program made not executable) keeps the old status and its tooltip says `status not read: …`; `skydeck show` prints `ticket:` with ` · <status>`. Every step checks the header's short id or the dialog's heading first; at the end the ticket is removed, `config.json` is as it was (restored from a copy), and the stand-in is deleted. | F19 | 12.5, 12.2, 12.3, 10.2 |
 | W39 | **Real claude**, a throwaway session started after the update: `d` on it while it waits shows the dialog with the keyboard on `Mark done, keep it running`, Esc changes nothing; `d`, ←, Enter ends it (`Ending the session…`, then `Ended and marked done: hidden from the list.`), the row leaves Open; with `a` it is done and not ended unexpectedly, `skydeck show` shows no such mark (so restore does not offer it); undone and resumed, its conversation is there; `d` while it works shows the warning with the keyboard on `Mark done, keep it running`, and Enter keeps it running, marked done. | F30 | 12.10, 7.7 |
-| W41 | The settings screen's Advanced on the owner's own `config.json`, copied aside first: the title bar's gear opens it, `Advanced (14 more settings)` opens it, showing the file's path, `prRefreshMinutes` with its value, its default and `applies at once`, `claudeCommand` as text that `names a program`; `6` and Enter save it (`Saved: it applies at once.`, the file holds 6, `doctor` has no configuration problem, the copy `config.json.skydeck-backup` is the file as it was); `0` is refused beside the field in the file's words, the file unchanged; the old value (or `Default`) puts it back; Esc closes and the keyboard is back where it was. | F36, F39 | 12.13 |
+| W41 | The settings screen's Advanced on the owner's own `config.json`, copied aside first: the title bar's gear opens it, `Advanced (16 more settings)` opens it, showing the file's path, `prRefreshMinutes` with its value, its default and `applies at once`, `claudeCommand` as text that `names a program`; `6` and Enter save it (`Saved: it applies at once.`, the file holds 6, `doctor` has no configuration problem, the copy `config.json.skydeck-backup` is the file as it was); `0` is refused beside the field in the file's words, the file unchanged; the old value (or `Default`) puts it back; Esc closes and the keyboard is back where it was. | F36, F39 | 12.13 |
 | W42 | **Real claude**, three throwaway sessions in the window (follow-up F37): Shift+↑ and Shift+↓ move the selected one on a US and a Czech layout (issue #228: Shift+K and Shift+J move nothing), the numbers follow and Ctrl+Shift+1…3 reach the rows; Caps Lock alone moves nothing; a refusal at the top, at the last row and under a filter; follow-up F42: a fourth session of another terminal moved above a numbered one, the numbers unchanged, `/clear` in it keeps its place; `skydeck window --restart` keeps the order; follow-up F43: `/exit` in a numbered terminal gives its number up (its row under Recent without one, Ctrl+Shift+1 reaches no session), the next new session takes it, also after `Mark done, keep it running`; issue #189: with nine numbered terminals, a tenth session without a number takes the number a numbered one gives up at its `/exit`, at that number's place, also after a restart. The restore order only where W16's drill runs anyway. | F37, F42, F43, #189 | 7.6, 12.1, 12.9 |
 | W43 | The update notice. First half (nothing is applied): `Check now` in the settings screen's group Updates (the gear) gives the block's line with its age and the title bar's `Update available` exactly when new commits are there; its dialog shows what is new (the notes, the folded other changes, the bottom lines; W53), with `Update now` and `Close`; `doctor`'s `update:` line; the group's choice `Check for updates` off and back; with a remote that needs a passphrase (only where the owner has one) nothing asks; with a private https remote and the Windows credential manager (only where the owner has one) no Windows dialog opens. The remote's address is put back. Second half, on the owner's own installation and only when the dialog lists commits: `Update now`, the running form, the reload, `updated to <version>`, every session still there, no second window, `skydeck doctor` as before. | F38 | 6.3, 12.1, 12.13, 16.3, 16.5 |
-| W44 | The short settings screen in the owner's Edge, on the owner's own `config.json`, copied aside first: the title bar has the gear and no theme switch, and the gear looks like one (no box, no emoji) with the tooltip `Settings`; a click on it from the terminal leaves the terminal its keyboard until the screen opens; the screen shows Appearance, Links, The window and (F38) Updates with nine plain labels (from issue #184 `Copy on select` in The window; `Web addresses in replies` in Links) and `Advanced (14 more settings)` closed; Mode and Colour theme apply at once and hold after a reload; `Open links in` changed saves at once (`Saved.`, the file holds it) and is put back; a ticket address without `{key}` is refused beside the field, the text kept, the file unchanged; an unchanged ticket address left saves nothing; Advanced opens and closes by keyboard and is closed again at the next opening; Esc closes and the keyboard is back where it was. | F39 | 12.1, 12.13 |
+| W44 | The short settings screen in the owner's Edge, on the owner's own `config.json`, copied aside first: the title bar has the gear and no theme switch, and the gear looks like one (no box, no emoji) with the tooltip `Settings`; a click on it from the terminal leaves the terminal its keyboard until the screen opens; the screen shows Appearance, Links, The window and (F38) Updates with ten plain labels (from issue #184 `Copy on select` in The window; `Web addresses in replies` in Links) and `Advanced (16 more settings)` closed; Mode and Colour theme apply at once and hold after a reload; `Open links in` changed saves at once (`Saved.`, the file holds it) and is put back; a ticket address without `{key}` is refused beside the field, the text kept, the file unchanged; an unchanged ticket address left saves nothing; Advanced opens and closes by keyboard and is closed again at the next opening; Esc closes and the keyboard is back where it was. | F39 | 12.1, 12.13 |
 | W45 | The tour of the window in the owner's Edge (follow-up F41): it starts by itself at the first opening after the update, over the real list; each step's region stands out and its words read well; Enter, → and ← walk it, a click on the page does nothing, Ctrl+Shift+L says `close the tour first (Esc)`; `Done` gives the keyboard back and a reload shows it no more; the key help's `Take the tour` and the switcher's `> tour` start it again and Esc ends it; an InPrivate window with `--print-url`'s address shows it by itself once, in a tab's words. | F41 | 12.9, 12.14 |
 | W46 | **Real claude**, copy on select (issue #184): a drag over text in the terminal, then Ctrl+V into Notepad, gives that text; a double click a word; `Copy on select` off in Settings, a new selection leaves the clipboard with the text copied before; on again, the next selection is copied, without a reload. | #184 | 9.5, 12.13 |
 | W47 | **Real claude**, follow-up F40: carry over after `/clear` in a window terminal — the bar without a click, a click on it leaves the keyboard in the prompt, `Carry over`, `×`, two clears, `c` from the list with the list changing under it, a session cleared outside the window, and an old cleared session that shows no bar (manual-checks.md, "Carry over after /clear"). | F40 | 12.6, 12.9, design 7.1 |

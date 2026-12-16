@@ -15,6 +15,8 @@
  * pages mark with `GET /status`'s `windowExpectedMs` (page-mark.ts, C20). The server adds no rule
  * of its own.
  */
+import { createButtons } from './buttons.ts';
+import { createWatches } from './watches.ts';
 import { join } from 'node:path';
 
 import pkg from '../../package.json' with { type: 'json' };
@@ -648,6 +650,20 @@ export async function runServer(options: ServerOptions): Promise<RunningServer> 
       stopping: () => stopBegun,
       endedAtOnceMs: options.shellEndedAtOnceMs ?? ENDED_AT_ONCE_MS,
     });
+    // S2 7.11: a read-only watch of a session in another terminal's tmux pane.
+    const watches = createWatches({
+      registry: created,
+      files,
+      platform,
+      serverEnv: environment.env,
+      coreSoft: environment.coreSoft,
+      build,
+      log,
+      stopping: () => stopBegun,
+      endedAtOnceMs: options.shellEndedAtOnceMs ?? ENDED_AT_ONCE_MS,
+      elsewhere: () => tick?.elsewhere() ?? new Map(),
+      firstSize: () => pages.lastFocused()?.area ?? DEFAULT_SIZE,
+    });
     // Plan D7, D8: an edit shows in every window at once; the pull-request fetches the window asks
     // for run in the background, one at a time, aborted by the stop.
     const stopPrs = new AbortController();
@@ -838,6 +854,18 @@ export async function runServer(options: ServerOptions): Promise<RunningServer> 
       if (after === 'refresh') fill.refreshed();
       else if (after === 'parked' || !parkedSyncing) fill.run();
     };
+    // The title bar's status buttons (buttons.ts): each one's state read now and every `every` s.
+    const buttons = createButtons({
+      rules: deck.config.buttons,
+      runner: platform.runner,
+      homeDir: platform.homeDir,
+      env: environment.env,
+      log: quietLog,
+    });
+    const stopButtons = deck.config.buttons.map((rule, index) => {
+      void buttons.refresh(index);
+      return deck.platform.clock.every(rule.every * 1000, () => void buttons.refresh(index));
+    });
     const acting = createActions({
       deck,
       hub: created,
@@ -871,6 +899,8 @@ export async function runServer(options: ServerOptions): Promise<RunningServer> 
         attending.attention.clearUnread(sessionId);
       },
       shells,
+      buttons,
+      watches,
     });
     // Plan C7, S2 8.2.6: what a terminal the server opens for a command or a restore starts at —
     // the area the page that had focus last reported, read when the terminal is opened.
@@ -980,6 +1010,8 @@ export async function runServer(options: ServerOptions): Promise<RunningServer> 
         // Issue #184: the value the running server uses (AT ONCE: a change in the settings screen
         // is put into deck.config, and its `changed()` sends every page its next list).
         copyOnSelect: deck.config.window.copyOnSelect,
+        oneLineHeader: deck.config.window.oneLineHeader,
+        statusButtons: deck.config.buttons.length,
         terminals: message.terminals.map((term) => ({ ...term, ownsSize: false })),
         // Issue #199: the sessions' shells, never rows or terminals of the list.
         shells: created.shells().map((shell) => ({
@@ -988,6 +1020,15 @@ export async function runServer(options: ServerOptions): Promise<RunningServer> 
           state: shell.state,
           cols: shell.cols,
           rows: shell.rows,
+          ownsSize: false,
+        })),
+        watches: created.watches().map((watch) => ({
+          id: watch.id,
+          sessionId: watch.sessionId,
+          target: sanitize(watch.target),
+          state: watch.state,
+          cols: watch.cols,
+          rows: watch.rows,
           ownsSize: false,
         })),
       };
@@ -1085,6 +1126,7 @@ export async function runServer(options: ServerOptions): Promise<RunningServer> 
       keepersLog,
       log,
       afterRefresh: () => {
+        watches.settle();
         slotsReady = true;
         parkedNow(); // F44: first, after the mapping set each terminal's session; it never throws
         pageMark.update(pages.count()); // plan C20; it never throws
@@ -1259,6 +1301,8 @@ export async function runServer(options: ServerOptions): Promise<RunningServer> 
     const orderlyStop = async (reason: string): Promise<void> => {
       stopBegun = true;
       log('server: stopping');
+      for (const stopButton of stopButtons) stopButton();
+      buttons.stop();
       // Plan C20 (ruled 13:28Z): the mark once more as the pages are, before they are told bye —
       // a page that connected since the last refresh is recorded, one that went is not; a write
       // that fails is logged by kind. A server that dies leaves it as its last refresh did.

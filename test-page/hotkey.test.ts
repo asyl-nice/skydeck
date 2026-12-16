@@ -201,7 +201,7 @@ const PLAIN: Expected = {
   'header-unread': ['Unread', 3],
   'header-ticket-button': ['+ ticket', 2],
   'header-prs-button': ['+ PR', 2],
-  'header-group-add': ['+ group', 2],
+  'header-group-add': ['+G', 1],
   'carry-apply': ['Carry over', 0],
 };
 
@@ -276,7 +276,7 @@ test('issue #228: the key of a button, underlined in its label while the list ha
   const chromium = await browser(t);
 
   await t.test(
-    'only with the keyboard on the list: each of Note, Restart, Done, Park, Unread, + ticket, + PR, + group and Carry over has its one letter underlined, nothing moves; none in the terminal, in the filter, under a dialog or the switcher; Shell and ✎ never',
+    'only with the keyboard on the list: each of Note, Restart, Done, Park, Unread, + ticket, + PR, +G and Carry over has its one letter underlined, nothing moves; none in the terminal, in the filter, under a dialog or the switcher; Shell and ✎ never',
     async (t) => {
       const { page } = await world(t, chromium);
       await clickRow(page, NEW);
@@ -392,8 +392,7 @@ test('issue #228: the key of a button, underlined in its label while the list ha
         'Ticket shown',
       );
       await until(
-        async () =>
-          (await page.locator('#cards .header-prs-button').textContent()) === 'Pull requests',
+        async () => (await page.locator('#cards .header-prs-button').textContent()) === 'PRs',
         'Pull requests shown',
       );
       await underlines(
@@ -401,7 +400,7 @@ test('issue #228: the key of a button, underlined in its label while the list ha
         {
           ...PLAIN,
           'header-ticket-button': ['Ticket', 0],
-          'header-prs-button': ['Pull requests', 0],
+          'header-prs-button': ['PRs', 0],
         },
         true,
         'Ticket and Pull requests',

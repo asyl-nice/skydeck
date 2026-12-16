@@ -215,6 +215,10 @@ export interface ResizeMessage {
  *  the act can carry one (src/window/shells.ts). There is no act that hides, shows or ends a
  *  shell: shown and hidden is the page's, the end is the shell's `exit` or its session's.
  *
+ *  S2 7.11: `watch` opens a read-only watch of a session that runs in another terminal's tmux
+ *  pane; `ok` also when one runs. It names only the session: the pane, the program (tmux) and its
+ *  arguments are the server's (src/window/watches.ts). `unwatch` ends the watch `term`.
+ *
  *  Issue #234 (S2 5.2): `env-hint-seen` closes the bar of a changed startup file on every page:
  *  the server stores the shown file's time and shows the bar again only for a later change. It
  *  carries no field: what is dismissed is what the server shows (src/window/env-hint.ts). */
@@ -298,7 +302,13 @@ export type ActMessage =
       done: boolean;
     }
   | { t: 'act'; id: number; kind: 'dismiss-carry-over'; sessionId: string }
-  | { t: 'act'; id: number; kind: 'shell'; term: string; cols: number; rows: number };
+  | { t: 'act'; id: number; kind: 'shell'; term: string; cols: number; rows: number }
+  | { t: 'act'; id: number; kind: 'watch'; sessionId: string }
+  | { t: 'act'; id: number; kind: 'unwatch'; term: string }
+  /** The title bar's status buttons (src/window/buttons.ts): their last answers; `button-action`
+   *  starts one of a button's actions. */
+  | { t: 'act'; id: number; kind: 'buttons' }
+  | { t: 'act'; id: number; kind: 'button-action'; index: number; action: string };
 /** Follow-up F13: the page's colours changed while it is open — Mode or Colour theme was picked in
  *  the settings screen (F39; before it, the title bar's switches) here or in another window of the
  *  profile, or the system's scheme changed while the page follows it. The same colours as
@@ -491,6 +501,18 @@ export interface ShellPayload {
   rows: number;
   ownsSize: boolean;
 }
+/** S2 7.11: a watch of a session that runs in another terminal's tmux pane: never a row or a
+ *  number; its stream is attached by `id`, input to it is dropped. `target` is the tmux pane. */
+export interface WatchPayload {
+  id: string;
+  sessionId: string;
+  target: string;
+  /** `starting`, `running` or `reconnecting`. */
+  state: string;
+  cols: number;
+  rows: number;
+  ownsSize: boolean;
+}
 /** For the selected session only: what the resume card shows (S2 12.6), and what the header and
  *  the dialogs of stage D need (plan D6). */
 export interface SelectedPayload {
@@ -604,6 +626,8 @@ export interface ListMessage {
   /** Issue #199 (S2 7.10): the sessions' shells. The server always sends it; optional for the
    *  reader: absent (a scripted list of the test helpers, a server before #199) is none. */
   shells?: ShellPayload[];
+  /** S2 7.11: the watches. Optional for the reader: absent is none. */
+  watches?: WatchPayload[];
   selected: SelectedPayload | null;
   /** Known project directories, most recent first (S2 12.6, the new form). */
   dirs: string[];
@@ -628,6 +652,12 @@ export interface ListMessage {
    *  for the reader: absent (a scripted list of the test helpers) is false — the page holds no
    *  default of its own. */
   copyOnSelect?: boolean;
+  /** `window.oneLineHeader` as the running server uses it: the session's header is one line.
+   *  Absent is false. */
+  oneLineHeader?: boolean;
+  /** How many status buttons config.json has (src/window/buttons.ts): the page asks for their
+   *  state only when there are some. Absent is none. */
+  statusButtons?: number;
   /** E13: the row of the session view.selected names, as the sections would carry it (its
    *  `stack` null), also when they leave it out; null when the view selects none or a session
    *  the view model does not list even with done ones shown. The page uses it only when its id
@@ -776,6 +806,20 @@ export interface ExitMessage {
   lost: boolean;
   notStarted: string | null;
 }
+export type ButtonColour = 'green' | 'yellow' | 'red' | 'grey';
+
+/** A status button as the title bar draws it (src/window/buttons.ts). `notice` counts up with each
+ *  new text to tell. */
+export interface ButtonView {
+  name: string;
+  label: string;
+  colour: ButtonColour;
+  lines: { text: string; colour: ButtonColour | null; note: string | null }[];
+  actions: { id: string; label: string }[];
+  busy: string | null;
+  notice: { seq: number; text: string } | null;
+}
+
 /** `sessionId`: the session a successful resume or new started (plan A25), else null. */
 export interface ResultMessage {
   t: 'result';
@@ -797,6 +841,8 @@ export interface ResultMessage {
   /** F38, the four update kinds only (`update-check`, `update-look`, `update-apply`,
    *  `update-seen`), also with a refusal of `update-apply`: the state. Absent for every other kind. */
   update?: UpdatePayload;
+  /** `buttons` only, with `ok`: the status buttons. */
+  buttons?: ButtonView[];
 }
 /** F36 (S2 12.13): a JSON value, as config.json holds one. */
 export type SettingValue =
@@ -1325,6 +1371,10 @@ const ACTS: Readonly<Record<string, Check>> = {
   'dismiss-carry-over': object({ t: ANY, id: COUNT, kind: ANY, sessionId: SESSION }),
   // Issue #199 (S2 15.1): a terminal and a first size, nothing else: what runs is the server's.
   shell: object({ t: ANY, id: COUNT, kind: ANY, term: TERM, cols: SIZE, rows: SIZE }),
+  watch: object({ t: ANY, id: COUNT, kind: ANY, sessionId: SESSION }),
+  unwatch: object({ t: ANY, id: COUNT, kind: ANY, term: TERM }),
+  buttons: object({ t: ANY, id: COUNT, kind: ANY }),
+  'button-action': object({ t: ANY, id: COUNT, kind: ANY, index: wholeNumber(0, 9), action: TEXT }),
 };
 
 const INPUT_SHAPE = object({ t: ANY, term: TERM, data: STRING, binary: TRUE }, ['binary']);

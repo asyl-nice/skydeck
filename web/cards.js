@@ -29,7 +29,7 @@
 // (nothing resumes but on purpose); app.js gives it to the zone after the call. The short id's copy
 // takes no keyboard on a click.
 
-/** @import { ElsewherePayload, ExitMessage, ResultMessage, RowPayload, SelectedPayload, TerminalPayload } from '../src/window/protocol.ts' */
+/** @import { ElsewherePayload, ExitMessage, ResultMessage, RowPayload, SelectedPayload, TerminalPayload, WatchPayload } from '../src/window/protocol.ts' */
 /** @import { EditWhat } from './keys.js' */
 /** @import { NewFormDefaults } from './new-form-text.js' */
 import { chipWords, flagsText as flagsFieldText } from './favourite-text.js';
@@ -395,6 +395,8 @@ export function createCards(root, deps) {
   // Line 1: the title (a click edits the label), the group chip (D14: it opens the ticket when it
   // is a link, else it is plain text; it never edits), ✎ or `+ group`, the state, Note, Done and
   // (F44) Park.
+  const stateIcon = element('span', 'row-icon header-state-icon');
+  stateIcon.setAttribute('role', 'img');
   const title = element('span', 'header-title');
   title.title = 'the label (l)';
   const group = element('span', 'header-group');
@@ -406,7 +408,7 @@ export function createCards(root, deps) {
   );
   const groupAdd = headerButton(
     'header-group-add',
-    '+ group',
+    '+G',
     'set a group (g)',
     () => editHere('group'),
     'g',
@@ -516,7 +518,9 @@ export function createCards(root, deps) {
     }
   };
   const top = element('div', 'header-top');
-  top.append(title, group, groupEdit, groupAdd, state, actions);
+  const titleBox = element('span', 'header-title-box');
+  titleBox.append(stateIcon, title);
+  top.append(titleBox, group, groupEdit, groupAdd, state, actions);
   title.addEventListener('click', () => {
     if (!textSelected()) {
       editHere('label');
@@ -1040,8 +1044,16 @@ export function createCards(root, deps) {
     const why = element(
       'div',
       'card-why',
-      'It cannot be shown here: its terminal belongs to another program, and skydeck never takes it over. Once it has ended it can be resumed in the window.',
+      'Its terminal belongs to another program, and skydeck never types into it. When it runs in tmux, Watch shows it here, read-only. Once it has ended it can be resumed in the window.',
     );
+    const lines = element('div', 'card-lines');
+    /** @type {string | null} */
+    let sessionId = null;
+    const watch = actionButton('Watch (read-only)', 'primary', async () => {
+      if (sessionId !== null) showResult(lines, await deps.act({ kind: 'watch', sessionId }));
+    });
+    const actions = element('div', 'card-actions');
+    actions.append(watch);
     if (background) {
       title = "Running in Claude Code's background";
       why.replaceChildren(
@@ -1050,12 +1062,16 @@ export function createCards(root, deps) {
         ' in a terminal. Once it has ended it can be resumed in the window.',
       );
     }
+    const parts = [element('div', 'card-title', title), where.line, place.line, why];
+    if (!background) parts.push(actions, lines);
     return {
-      parts: [element('div', 'card-title', title), where.line, place.line, why],
+      parts,
       /** @param {RowPayload} row */
       fill(row) {
         /** @type {ElsewherePayload | null} */
         const other = row.elsewhere;
+        sessionId = row.id;
+        setHidden(watch, !/^\/dev\/(?:pts\/|tty)/.test(other?.tty ?? ''));
         setText(
           where.value,
           other === null
@@ -1092,6 +1108,27 @@ export function createCards(root, deps) {
         setText(need, text.need);
         setHidden(need, text.need === '');
         setText(hint, text.hint);
+      },
+    };
+  }
+
+  /** @param {string} term */
+  function buildWatch(term) {
+    const text = element('span', 'card-ended');
+    text.dataset['fact'] = '';
+    const lines = element('div', 'card-lines');
+    const bar = element('div', 'card-bar');
+    bar.append(
+      text,
+      actionButton('Stop', '', async () => {
+        showResult(lines, await deps.act({ kind: 'unwatch', term }));
+      }),
+    );
+    return {
+      parts: [bar, lines],
+      /** @param {WatchPayload} watch */
+      fill(watch) {
+        setText(text, `Watching ${watch.target}, read-only`);
       },
     };
   }
@@ -1226,7 +1263,17 @@ export function createCards(root, deps) {
       setData(group, 'link', String(address !== null));
       setTip(group, address ?? (row.groupSource === 'title' ? 'group (from the title)' : 'group'));
       // Issue #166: while a restart holds the shown terminal, the state says so.
-      setText(stateText, term?.restarting === true ? RESTART_TEXTS.state : stateOf(row));
+      const stateWords = term?.restarting === true ? RESTART_TEXTS.state : stateOf(row);
+      setText(stateText, stateWords);
+      setData(
+        stateIcon,
+        'icon',
+        term?.restarting === true ? 'starting' : rowText(row, now(), term).icon,
+      );
+      setTip(stateIcon, stateWords);
+      if (stateIcon.getAttribute('aria-label') !== stateWords) {
+        stateIcon.setAttribute('aria-label', stateWords);
+      }
       showRestart(offersRestart(row));
       showShell(shell);
       setHotkeyLabel(doneButton, row.done ? 'Undone' : 'Done', 'd');
@@ -1283,7 +1330,7 @@ export function createCards(root, deps) {
       // None attached exactly when there is no chip (S2 12.3).
       const none = row.chip === null;
       setHidden(prsNone, !none);
-      setHotkeyLabel(prsButton, none ? '+ PR' : 'Pull requests', 'p');
+      setHotkeyLabel(prsButton, none ? '+ PR' : 'PRs', 'p');
       const open = splitPrs(Array.isArray(row.prs) ? row.prs : []).open;
       const key = open.map((pr) => pr.url).join('\n');
       if (key !== itemsKey) {
@@ -1360,6 +1407,14 @@ export function createCards(root, deps) {
         () => buildElsewhere(background),
         [row],
       );
+    },
+    /**
+     * S2 7.11: the bar over a watch: what it shows, read-only, and Stop.
+     * @param {WatchPayload} watch
+     */
+    watchBar(watch) {
+      card.dataset['card'] = 'watch';
+      showCard(`watch:${watch.id}`, () => buildWatch(watch.id), [watch]);
     },
     /**
      * @param {RowPayload | null} row

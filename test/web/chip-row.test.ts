@@ -73,12 +73,12 @@ describe('the chip row (F35): four filters and the switch Show done', () => {
     });
   });
 
-  test('the rules name their colours: the chips as before, the switch at the row’s end', () => {
+  test('the rules name their colours: the chips as before, the switch right after Done', () => {
     assert.equal(variable(rule(CHIP), 'color'), '--dim');
     assert.equal(variable(rule(PRESSED), 'color'), '--text');
     assert.equal(variable(rule(PRESSED), 'background'), '--sel');
     assert.equal(variable(rule(SWITCH), 'color'), '--text');
-    assert.match(rule(SWITCH), /\bmargin-left:\s*auto;/, 'apart from the chips, at the end');
+    assert.doesNotMatch(rule(SWITCH), /\bmargin-left:\s*auto;/, 'beside Done, not pushed to the end');
     assert.match(rule(SWITCH), /\bbackground:\s*none;/, 'on the list’s own ground');
     assert.match(rule('.list-chiprow'), /\bflex-wrap:\s*wrap;/, 'the row wraps in a narrow list');
     assert.match(rule('.list-chips'), /\bflex-wrap:\s*wrap;/, 'and so do the chips');
