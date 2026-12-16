@@ -4,14 +4,13 @@
    so that a page whose list is another module (the page shell's pinned one) looks as before. */
 
 /* The row under the field (F35): the chips Running, Open PR, Has note and Done, a pressed one
-   drawn as selected; and at its end, apart from them, the switch Show done, a labelled check box.
-   In a narrow list the chips wrap, and the switch goes to a line of its own, at the right. */
+   drawn as selected; and right after them the switch Show done, a labelled check box without words
+   (the developer's ask, to save room; its name and tooltip say it). In a narrow list they wrap. */
 .list-chiprow {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 5px 12px;
+  gap: 5px;
   margin-top: 6px;
 }
 .list-chips {
@@ -41,7 +40,6 @@
   display: flex;
   align-items: center;
   gap: 5px;
-  margin-left: auto;
   padding: 1px 2px;
   border: 0;
   border-radius: 4px;

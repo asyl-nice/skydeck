@@ -1,7 +1,8 @@
 // The row under the list's filter field (S2 12.8; plan E task 97, E4; follow-up F35): four chips,
 // the FILTERS `Running`, `Open PR`, `Has note` and `Done`, buttons that each show whether they are
-// on (`aria-pressed`), in a group of their own; and at the end of the same row, apart from them,
-// the switch `Show done`, which ADDS the done sessions: a labelled check box (a button with
+// on (`aria-pressed`), in a group of their own; and right after the group, as a box without words
+// (its name and tooltip say `Show done`; the developer's ask, to save room), the switch `Show done`,
+// which ADDS the done sessions: a labelled check box (a button with
 // `role="checkbox"` and `aria-checked`, so that Tab reaches it and Enter or Space presses it as a
 // chip). While the chip `Done` is on, the switch keeps its state and is drawn dimmed, its tooltip
 // saying why: that chip lists the done sessions by itself. What a chip or the switch does is the
@@ -63,10 +64,8 @@ export function createChips(root, hooks) {
   const box = document.createElement('span');
   box.className = 'list-switch-box';
   box.setAttribute('aria-hidden', 'true');
-  const label = document.createElement('span');
-  label.className = 'list-switch-text';
-  label.textContent = SHOW_DONE.text;
-  toggle.append(box, label);
+  toggle.setAttribute('aria-label', SHOW_DONE.text);
+  toggle.append(box);
   toggle.addEventListener('mousedown', (event) => event.preventDefault());
   toggle.addEventListener('click', () => hooks.showDone());
   root.replaceChildren(group, toggle);

@@ -74,6 +74,25 @@
   display: none;
 }
 
+/* The session's state as the list's dot before the title, its words in the dot's tooltip, in place
+   of the state's pill (the developer's ask: no word). */
+.header-title-box {
+  grid-column: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.header-state {
+  display: none;
+}
+.header-state-icon {
+  flex: none;
+}
+.right-zone[data-header='line'] .header-title-box {
+  display: contents;
+}
+
 /* The title bar's status buttons (web/buttons.js): a dot in the colour the program says. */
 .status-button {
   display: inline-flex;
