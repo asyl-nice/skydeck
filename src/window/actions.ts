@@ -56,6 +56,7 @@ import { isBusy } from './busy.ts';
 import type { CarryOver } from './carry-over.ts';
 import { createEndings, RESTARTING } from './end-session.ts';
 import type { Buttons } from './buttons.ts';
+import type { Watches } from './watches.ts';
 import { splitFlags } from './flags.ts';
 import { addFavourite, removeFavourite } from './favourites.ts';
 import type { ActionHandler, PageInfo, SlotHold, TerminalHub } from './hub.ts';
@@ -138,6 +139,9 @@ export interface ActionDeps {
   /** The title bar's status buttons (buttons.ts, one per server). Absent: `buttons` answers an
    *  empty list and `button-action` that skydeck cannot do that action. */
   buttons?: Buttons;
+  /** S2 7.11: `act watch` and `unwatch` (watches.ts, one per server). Absent: both answer
+   *  "skydeck cannot do that action". */
+  watches?: Pick<Watches, 'open' | 'stop'>;
 }
 
 /** A result without its `t` and `id`, which `act` adds. */
@@ -668,6 +672,14 @@ export function createActions(deps: ActionDeps): ActionHandler {
         return deps.shells === undefined
           ? refusal(NOT_AN_ACTION)
           : answered(await deps.shells.open(action.term, { cols: action.cols, rows: action.rows }));
+      case 'watch':
+        return deps.watches === undefined
+          ? refusal(NOT_AN_ACTION)
+          : answered(await deps.watches.open(action.sessionId));
+      case 'unwatch':
+        if (deps.watches === undefined) return refusal(NOT_AN_ACTION);
+        deps.watches.stop(action.term);
+        return DONE;
     }
   }
 
