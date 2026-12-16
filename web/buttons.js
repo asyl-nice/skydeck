@@ -35,13 +35,19 @@ export function createStatusButtons(before, deps) {
     return node;
   };
 
+  /** What the shown panel was drawn from: a poll that brings the same leaves its nodes alone. */
+  let drawn = '';
   const drawPanel = () => {
     const view = open === null ? undefined : views[open];
     const button = open === null ? undefined : buttons[open];
     if (view === undefined || button === undefined) {
       panel.hidden = true;
+      drawn = '';
       return;
     }
+    const key = JSON.stringify([open, view.busy, view.lines, view.actions]);
+    if (!panel.hidden && key === drawn) return;
+    drawn = key;
     const head = el('div', 'status-panel-head', view.name);
     if (view.busy !== null) head.append(el('span', 'status-panel-busy', ` · ${view.busy}…`));
     const list = el('div', 'status-panel-lines');

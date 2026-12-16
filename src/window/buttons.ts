@@ -154,26 +154,26 @@ export function createButtons(deps: ButtonsDeps): Buttons {
   };
 
   const reading = new Set<number>();
-  /** A read asked for while one ran: it runs once that one is over (after an action). */
+  /** An action ended while a read ran: that read is drawn without its notice, and another follows. */
   const again = new Set<number>();
-  const refresh = async (index: number): Promise<void> => {
+  const refresh = async (index: number, afterAction = false): Promise<void> => {
     const view = views[index];
     if (view === undefined) return;
     if (reading.has(index)) {
-      again.add(index);
+      if (afterAction) again.add(index);
       return;
     }
     reading.add(index);
     const out = await run(index, ['status'], STATUS_MS);
     reading.delete(index);
-    if (again.delete(index)) {
-      void refresh(index);
-      return;
-    }
     const status = readStatus(view.name, out ?? '');
     const { notify, ...shown } = status;
     Object.assign(view, shown);
     if (view.busy === 'checking') view.busy = null;
+    if (again.delete(index)) {
+      void refresh(index);
+      return;
+    }
     tell(view, notify);
   };
 
@@ -193,7 +193,7 @@ export function createButtons(deps: ButtonsDeps): Buttons {
         const answer = out === null ? null : answerOf(out);
         tell(view, answer === null ? `${action.label}: no answer` : clip(answer['notify']));
         view.busy = null;
-        await refresh(index);
+        await refresh(index, true);
       })();
       return { ok: true };
     },

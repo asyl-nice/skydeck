@@ -1,5 +1,5 @@
 // The title bar's status buttons (web/buttons.js, src/window/buttons.ts): a configured program's
-// state as a button before Switch, its panel with lines and an action, and the text the action
+// state as a button before Switch, its panel with lines and an action (kept across polls), and the text the action
 // tells as a toast. The program is a small sh script in a temporary folder.
 import assert from 'node:assert/strict';
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -35,6 +35,13 @@ test('the status buttons', async (t) => {
     assert.equal(await l.page.getAttribute('.status-button .status-dot', 'data-colour'), 'yellow');
     await l.page.click('.status-button');
     await showsText(l.page, '.status-panel', /NA1DEV.*up.*EU1PROD.*down.*Retunnel/s);
+    const action = await l.page.$('.status-action');
+    await l.page.waitForTimeout(6500);
+    assert.equal(
+      await action?.evaluate((node) => node.isConnected),
+      true,
+      'a poll that brings the same state keeps the panel’s buttons',
+    );
     await l.page.click('.status-action');
     await l.page.waitForFunction(
       () => document.getElementById('toast')?.textContent?.includes('All tunnels are up') === true,

@@ -76,12 +76,10 @@ test('createButtons: status runs the program with "status"; an action runs it, t
   assert.equal(buttons.views()[0]?.notice?.text, 'All tunnels are up');
 });
 
-test('createButtons: a read asked for while one runs is run once that one is over', async () => {
+test('createButtons: a tick while a read runs is skipped; that read is drawn when it ends', async () => {
   let release: () => void = () => {};
-  let count = 0;
   const runner = fakeRunner(async () => {
-    count += 1;
-    if (count === 1) await new Promise<void>((resolve) => (release = resolve));
+    if (runner.calls.length === 1) await new Promise<void>((resolve) => (release = resolve));
     return runResult({ stdout: TUNNELS });
   });
   const buttons = createButtons({
@@ -93,9 +91,38 @@ test('createButtons: a read asked for while one runs is run once that one is ove
   });
   const first = buttons.refresh(0);
   await buttons.refresh(0);
-  assert.equal(runner.calls.length, 1);
   release();
   await first;
-  for (let i = 0; i < 20 && runner.calls.length < 2; i += 1) await Promise.resolve();
-  assert.equal(runner.calls.length, 2);
+  assert.equal(buttons.views()[0]?.label, 'Tunnels 2/3');
+  assert.equal(buttons.views()[0]?.busy, null);
+  for (let i = 0; i < 20; i += 1) await Promise.resolve();
+  assert.equal(runner.calls.length, 1);
+});
+
+test('createButtons: an action that ends during a read keeps its notice, and a read follows', async () => {
+  let release: () => void = () => {};
+  const runner = fakeRunner(async (call) => {
+    if (call.args.at(-2) === 'action') return runResult({ stdout: '{"notify":"Retunnelled"}' });
+    if (runner.calls.length === 2) await new Promise<void>((resolve) => (release = resolve));
+    return runResult({
+      stdout: JSON.stringify({ ...JSON.parse(TUNNELS), notify: 'from a read' }),
+    });
+  });
+  const buttons = createButtons({
+    rules: [{ name: 'Tunnels', command: ['/bin/tunnels'], every: 30 }],
+    runner,
+    homeDir: '/home/u',
+    env: {},
+    log: () => {},
+  });
+  await buttons.refresh(0);
+  const slow = buttons.refresh(0);
+  assert.deepEqual(buttons.act(0, 'retunnel'), { ok: true });
+  for (let i = 0; i < 20 && buttons.views()[0]?.busy !== null; i += 1) await Promise.resolve();
+  assert.equal(buttons.views()[0]?.notice?.text, 'Retunnelled');
+  release();
+  await slow;
+  assert.equal(buttons.views()[0]?.notice?.text, 'Retunnelled');
+  for (let i = 0; i < 20 && runner.calls.length < 4; i += 1) await Promise.resolve();
+  assert.deepEqual(runner.calls[3]?.args, ['status']);
 });
