@@ -28,11 +28,7 @@ These hold for every part of skydeck. A change that breaks one of them needs a c
 section first.
 
 1. **The real Claude Code.** skydeck never re-implements the conversation. A session is always the
-   real `claude` program in a terminal, with its status line and subagent display. The chat view
-   (the title bar's Chat) draws a session's transcript above that terminal for reading; it has no
-   prompt of its own, and everything typed goes to the real program. Under the chat the terminal's
-   box shows only the rows of the program's input block, read from its screen; the program keeps
-   its whole size.
+   real `claude` program in a terminal, with its status line and subagent display.
 2. **Read-only on Claude Code's data.** skydeck never writes to transcripts or to Claude Code's
    live-session files. Its only write into Claude Code's configuration on its own account is the
    hook entries that `skydeck install` adds to the user's settings file, and `skydeck uninstall`
@@ -49,9 +45,7 @@ section first.
    until ingest drops it before storing anything. A spool file that cannot be parsed is kept in
    `spool/bad/` for diagnosis and removed after seven days; a leftover temporary file is removed
    after one hour. An argument that follows a flag skydeck does not know is dropped; the flag's
-   name is kept so that a resume can say it was not passed on. The chat view reads a transcript when a page
-   shows it: what it read lives in the server's memory only, for the last eight transcripts read,
-   and in the page while it is shown; it is never written to a file, the database or a log.
+   name is kept so that a resume can say it was not passed on.
 5. **Resume by id, with the session's own launch command.** Never by name (names are not unique).
    skydeck never adds a permission flag that the session was not started with.
 6. **Nothing is destroyed or moved automatically.** "Done" only hides; "Parked" only sets a

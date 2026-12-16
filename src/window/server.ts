@@ -15,7 +15,6 @@
  * pages mark with `GET /status`'s `windowExpectedMs` (page-mark.ts, C20). The server adds no rule
  * of its own.
  */
-import { createChats } from '../claude/chat.ts';
 import { createButtons } from './buttons.ts';
 import { join } from 'node:path';
 
@@ -885,7 +884,6 @@ export async function runServer(options: ServerOptions): Promise<RunningServer> 
         attending.attention.clearUnread(sessionId);
       },
       shells,
-      chats: createChats(deck.platform.files),
       buttons,
     });
     // Plan C7, S2 8.2.6: what a terminal the server opens for a command or a restore starts at —

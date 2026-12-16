@@ -1,5 +1,5 @@
 // The title bar's status buttons (web/buttons.js, src/window/buttons.ts): a configured program's
-// state as a button before Chat, its panel with lines and an action, and the text the action
+// state as a button before Switch, its panel with lines and an action, and the text the action
 // tells as a toast. The program is a small sh script in a temporary folder.
 import assert from 'node:assert/strict';
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -23,7 +23,7 @@ test('the status buttons', async (t) => {
   writeFileSync(script, SCRIPT);
   chmodSync(script, 0o755);
 
-  await t.test('a button before Chat, its panel, an action and its toast', async (t) => {
+  await t.test('a button before Switch, its panel, an action and its toast', async (t) => {
     const l = await launched(t, chromium, {
       config: { buttons: [{ name: 'Tunnels', command: [script], every: 5 }] },
     });
@@ -31,7 +31,7 @@ test('the status buttons', async (t) => {
     const before = await l.page.evaluate(
       () => document.querySelector('.status-button')?.nextElementSibling?.id ?? '',
     );
-    assert.equal(before, 'chat-button');
+    assert.equal(before, 'switch-button');
     assert.equal(await l.page.getAttribute('.status-button .status-dot', 'data-colour'), 'yellow');
     await l.page.click('.status-button');
     await showsText(l.page, '.status-panel', /NA1DEV.*up.*EU1PROD.*down.*Retunnel/s);

@@ -478,12 +478,6 @@ function command(text: string): void {
     case '/lines':
       draw(numbered(rest));
       break;
-    case '/claude-box': {
-      // The chat view's fit (web/chat-fit.js): Claude Code's prompt box as it draws it.
-      const rule = '─'.repeat(40);
-      draw(`✻ Working…\n\n${rule}\n❯ ${rest}\n${rule}\n  ⏵⏵ auto mode on\n`);
-      break;
-    }
     case '/flood':
       flood(/^[0-9]+$/.test(rest) ? Number(rest) : 0);
       break;

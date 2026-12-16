@@ -1024,7 +1024,7 @@ test('the settings screen (F36, S2 12.13)', async (t) => {
               labelled: true,
               control: 'checkbox switch',
               value: false,
-              hint: ['For the terminal too, as with the chat on.'],
+              hint: ['The session’s header in one line.'],
               mark: [],
             },
             {

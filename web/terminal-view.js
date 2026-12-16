@@ -1415,23 +1415,6 @@ export function createTerminalView(root, deps) {
       }
     },
     /**
-     * The chat view's fit (web/chat-fit.js): the shown terminal's screen, one text per row from
-     * the top, or null when no terminal is shown.
-     * @returns {string[] | null}
-     */
-    screenRows() {
-      if (shown === null) {
-        return null;
-      }
-      const buffer = shown.xterm.buffer.active;
-      /** @type {string[]} */
-      const rows = [];
-      for (let i = 0; i < shown.xterm.rows; i += 1) {
-        rows.push(buffer.getLine(buffer.baseY + i)?.translateToString(true) ?? '');
-      }
-      return rows;
-    },
-    /**
      * Issue #199 (optional): the CSS pixels a terminal of this view needs to show `rows` rows —
      * the rows of the measured cell, as xterm.js draws them (whole CSS pixels), and the style
      * sheet's room above and below the text —, or null while no cell can be measured.

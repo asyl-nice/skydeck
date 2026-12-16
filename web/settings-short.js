@@ -114,7 +114,7 @@ export const SHORT = [
       {
         key: 'window.oneLineHeader',
         label: 'One-line header',
-        hint: 'For the terminal too, as with the chat on.',
+        hint: 'The session’s header in one line.',
         control: 'switch',
         on: 'true',
         off: 'false',

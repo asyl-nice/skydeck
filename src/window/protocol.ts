@@ -299,10 +299,6 @@ export type ActMessage =
     }
   | { t: 'act'; id: number; kind: 'dismiss-carry-over'; sessionId: string }
   | { t: 'act'; id: number; kind: 'shell'; term: string; cols: number; rows: number }
-  /** The chat view: what changed in the session's transcript since `since` of `epoch`; null
-   *  epoch: the first read. `chat-image`: one image of a record the chat named. */
-  | { t: 'act'; id: number; kind: 'chat'; sessionId: string; epoch: string | null; since: number }
-  | { t: 'act'; id: number; kind: 'chat-image'; sessionId: string; row: string; index: number }
   /** The title bar's status buttons (src/window/buttons.ts): their last answers; `button-action`
    *  starts one of a button's actions. */
   | { t: 'act'; id: number; kind: 'buttons' }
@@ -636,8 +632,8 @@ export interface ListMessage {
    *  for the reader: absent (a scripted list of the test helpers) is false — the page holds no
    *  default of its own. */
   copyOnSelect?: boolean;
-  /** `window.oneLineHeader` as the running server uses it: the header is one line without the
-   *  chat too. Absent is false. */
+  /** `window.oneLineHeader` as the running server uses it: the session's header is one line.
+   *  Absent is false. */
   oneLineHeader?: boolean;
   /** How many status buttons config.json has (src/window/buttons.ts): the page asks for their
    *  state only when there are some. Absent is none. */
@@ -790,45 +786,6 @@ export interface ExitMessage {
   lost: boolean;
   notStarted: string | null;
 }
-/** The chat view (src/claude/chat.ts): one message of a session's transcript. */
-export interface ChatMessage {
-  id: string;
-  /** The entry's version when the message was added or its tool result came. */
-  v: number;
-  /** Milliseconds since the epoch, or null. */
-  ts: number | null;
-  role: 'user' | 'agent' | 'system' | 'thinking' | 'tool';
-  kind?: 'compact' | 'command' | 'notice' | 'output' | 'interrupted' | 'error';
-  text?: string;
-  detail?: string;
-  /** Characters cut from `text`. */
-  more?: number;
-  /** A command or notice the user typed. */
-  typed?: boolean;
-  /** The record (its uuid) and the indexes of its image blocks, for `image`. */
-  row?: string;
-  images?: number[];
-  name?: string;
-  summary?: string;
-  input?: string;
-  inputMore?: number;
-  result?: string | null;
-  resultMore?: number;
-  isError?: boolean;
-}
-
-export interface ChatPayload {
-  epoch: string;
-  version: number;
-  /** The page drops what it has: another file, or the file was replaced or shrank. */
-  reset: boolean;
-  /** Messages before the first one sent, not sent. */
-  earlier: number;
-  /** The start of a long transcript was not read at all (a reset only). */
-  cut: boolean;
-  messages: ChatMessage[];
-}
-
 export type ButtonColour = 'green' | 'yellow' | 'red' | 'grey';
 
 /** A status button as the title bar draws it (src/window/buttons.ts). `notice` counts up with each
@@ -864,10 +821,6 @@ export interface ResultMessage {
   /** F38, the four update kinds only (`update-check`, `update-look`, `update-apply`,
    *  `update-seen`), also with a refusal of `update-apply`: the state. Absent for every other kind. */
   update?: UpdatePayload;
-  /** `chat` only, with `ok`: the messages (src/claude/chat.ts). */
-  chat?: ChatPayload;
-  /** `chat-image` only, with `ok`: the image as a data URL. */
-  image?: string;
   /** `buttons` only, with `ok`: the status buttons. */
   buttons?: ButtonView[];
 }
@@ -1398,23 +1351,6 @@ const ACTS: Readonly<Record<string, Check>> = {
   'dismiss-carry-over': object({ t: ANY, id: COUNT, kind: ANY, sessionId: SESSION }),
   // Issue #199 (S2 15.1): a terminal and a first size, nothing else: what runs is the server's.
   shell: object({ t: ANY, id: COUNT, kind: ANY, term: TERM, cols: SIZE, rows: SIZE }),
-
-  chat: object({
-    t: ANY,
-    id: COUNT,
-    kind: ANY,
-    sessionId: SESSION,
-    epoch: nullable(TEXT),
-    since: COUNT,
-  }),
-  'chat-image': object({
-    t: ANY,
-    id: COUNT,
-    kind: ANY,
-    sessionId: SESSION,
-    row: TEXT,
-    index: wholeNumber(0, 999),
-  }),
   buttons: object({ t: ANY, id: COUNT, kind: ANY }),
   'button-action': object({ t: ANY, id: COUNT, kind: ANY, index: wholeNumber(0, 9), action: TEXT }),
 };

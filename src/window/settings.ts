@@ -296,7 +296,7 @@ export const SETTINGS: Readonly<Record<SettingKey, SettingRow>> = {
   'window.oneLineHeader': {
     group: 'The window',
     meaning:
-      'true: the session’s header is one line for the terminal too, as it is with the chat on (times, flags and empty hints left out); false: four lines without the chat.',
+      'true: the session’s header is one line (times, flags and empty hints left out); false: four lines.',
     kind: 'change',
     names: null,
     control: 'switch',

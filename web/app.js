@@ -101,7 +101,6 @@ import { createRestartDialog } from './restart-dialog.js';
 import { ACTION_LOST, noRestartText, offersRestart } from './restart-text.js';
 import { cutWords } from './search-text.js';
 import { createStatusButtons } from './buttons.js';
-import { chatSplit, createChat } from './chat.js';
 import { createShellPanel } from './shell-panel.js';
 import { LEAST_FALLBACK, MIN_ROWS } from './shell-panel-split.js';
 import { shellPress, shellRefusedText } from './shell-panel-text.js';
@@ -163,9 +162,6 @@ const dom = {
   rightNone: byId('right-none'),
   cards: byId('cards'),
   terminal: byId('terminal'),
-  chat: byId('chat'),
-  chatBar: byId('chat-bar'),
-  chatButton: byId('chat-button'),
   shellBar: byId('shell-bar'),
   shell: byId('shell'),
   focusZone: byId('focus-zone'),
@@ -411,26 +407,6 @@ const viewDeps = {
   copyOnSelect: () => state.list?.copyOnSelect === true,
 };
 const terminalView = createTerminalView(dom.terminal, viewDeps);
-const CHAT_KEY = 'skydeck-chat';
-/** @type {(key: string, value?: string) => string | null} */
-const stored = (key, value) => {
-  try {
-    if (value !== undefined) localStorage.setItem(key, value);
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-};
-let chatOn = stored(CHAT_KEY) === 'on';
-dom.chatButton.setAttribute('aria-pressed', String(chatOn));
-dom.chatButton.addEventListener('click', () => {
-  chatOn = !chatOn;
-  stored(CHAT_KEY, chatOn ? 'on' : 'off');
-  dom.chatButton.setAttribute('aria-pressed', String(chatOn));
-  render();
-});
-const chat = createChat(dom.chat, { act: (action) => act(action), openLink: viewDeps.openLink });
-chatSplit(dom.chatBar, dom.rightZone, dom.chat, dom.terminal, terminalView, stored);
 /**
  * Issue #199: the second view, of the sessions' shells, with the same dependencies; its optional
  * members (`reset`, `drop`, `heightFor`) are used only when present, as `fits` is.
@@ -493,7 +469,7 @@ const help = createHelp(dom.help, {
   },
 });
 const toast = createToast(dom.toast);
-const statusButtons = createStatusButtons(dom.chatButton, {
+const statusButtons = createStatusButtons(dom.switchButton, {
   act: (action) => act(action),
   tell: (text) => toast.show(text, null),
 });
@@ -2935,17 +2911,11 @@ function render() {
   // Issue #199: the state of the pane's terminal's shell, for the header's Shell.
   const shellState = headerShell(pane);
   const key = JSON.stringify(
-    pane.kind === 'new'
-      ? ['new']
-      : [pane, exit, selected, lines, said, answered, shellState, chatOn],
+    pane.kind === 'new' ? ['new'] : [pane, exit, selected, lines, said, answered, shellState],
   );
   state.pane = pane;
   renderShell(pane);
-  const chatId = chatOn && paneRow !== null ? paneRow.id : null;
-  dom.rightZone.dataset.chat = chatId === null ? 'off' : 'on';
-  dom.rightZone.dataset.header =
-    chatId !== null || state.list?.oneLineHeader === true ? 'line' : 'lines';
-  chat.show(chatId);
+  dom.rightZone.dataset.header = state.list?.oneLineHeader === true ? 'line' : 'lines';
   // F22: the right side's line while nothing is shown there and the list holds no session at all.
   const blank = pane.kind === 'none' && holdsNoSession(state.list, state.view.filter);
   if (dom.rightNone.hidden === blank) {

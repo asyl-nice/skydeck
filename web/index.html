@@ -50,7 +50,7 @@
     <link rel="stylesheet" href="/assets/__VERSION__/web/settings.css" />
     <link rel="stylesheet" href="/assets/__VERSION__/web/update.css" />
     <link rel="stylesheet" href="/assets/__VERSION__/web/tour.css" />
-    <link rel="stylesheet" href="/assets/__VERSION__/web/chat.css" />
+    <link rel="stylesheet" href="/assets/__VERSION__/web/fork.css" />
     <script type="module" src="/assets/__VERSION__/web/app.js"></script>
   </head>
   <body>
@@ -64,14 +64,6 @@
         <button class="notify-on" id="notify-on" type="button" hidden>Turn on notifications</button>
         <button class="update-button" id="update-button" type="button" hidden>
           Update available
-        </button>
-        <button
-          class="switch-button chat-button"
-          id="chat-button"
-          type="button"
-          title="Show the selected session's conversation above its terminal, or hide it"
-        >
-          Chat
         </button>
         <button class="switch-button" id="switch-button" type="button">
           ⌕ Switch… <kbd>Ctrl+Shift+P</kbd>
@@ -115,8 +107,6 @@
             The selected session shows here.
           </div>
           <div class="cards" id="cards"></div>
-          <div class="chat" id="chat" hidden></div>
-          <div class="chat-bar" id="chat-bar" aria-hidden="true"></div>
           <div class="terminal" id="terminal"></div>
           <div class="shell-bar" id="shell-bar" aria-hidden="true" hidden></div>
           <div class="shell" id="shell" hidden></div>

@@ -28,8 +28,7 @@ export interface WindowConfig {
   /** Issue #184 (S2 9.5): a selection the user ends with the mouse in the window's terminal is
    *  written to the clipboard at once, as Ctrl+Shift+C writes it. */
   copyOnSelect: boolean;
-  /** The session's header in one line, as with the chat on, also for the terminal alone
-   *  (web/app.js sets `data-header`, web/chat.css draws it). */
+  /** The session's header in one line (web/app.js sets `data-header`, web/fork.css draws it). */
   oneLineHeader: boolean;
   /** S2 7.4: how Claude Code prints a web address in the window's terminals — `links`: the program
    *  is started with FORCE_HYPERLINK=1 (unless the server's environment has one), so it draws OSC 8
