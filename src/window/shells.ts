@@ -18,7 +18,7 @@ import { KeeperStartError } from './terminals.ts';
 import type { Registry } from './terminals.ts';
 
 /** S2 7.1: a shell's keeper must start its program before this (as a new session's must). */
-const START_BY_NS = 55_000_000_000n;
+export const START_BY_NS = 55_000_000_000n;
 /** How long the open waits for the shell's program to start (its T). */
 const START_WAIT_MS = 5000;
 /**
@@ -121,7 +121,7 @@ export interface Shells {
 
 const failureKind = (error: unknown): string => (error as Error)?.name ?? 'error';
 
-function sizeOf(size: { cols: number; rows: number }): { cols: number; rows: number } {
+export function sizeOf(size: { cols: number; rows: number }): { cols: number; rows: number } {
   const fits = (n: number): boolean => Number.isInteger(n) && n >= 1 && n <= MAX_SIZE;
   return fits(size.cols) && fits(size.rows) ? { cols: size.cols, rows: size.rows } : FALLBACK;
 }
@@ -140,10 +140,10 @@ function exitText(exit: KeeperExit): string {
 }
 
 /**
- * After G: the program's start, then a short wait for an end at once (S2 7.10). `find` gives the
- * terminal while it is listed, `texts` the words.
+ * After G: the program's start, then a short wait for an end at once; shared by a shell's and a
+ * watch's open (S2 7.10, 7.11). `find` gives the terminal while it is listed, `texts` the words.
  */
-function waitForStart(
+export function waitForStart(
   deps: { clock: Platform['clock']; endedAtOnceMs: number; onChange: Registry['onChange'] },
   find: () => { program: unknown } | undefined,
   ended: Promise<KeeperExit>,
