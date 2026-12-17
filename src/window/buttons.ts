@@ -40,8 +40,16 @@ export interface Buttons {
   stop(): void;
 }
 
+const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+
+/** At most MAX_TEXT characters as a reader counts them (graphemes: an emoji with its joiners, a
+ *  flag, a letter with its marks), so a cut never falls inside one. */
 const clip = (value: unknown): string =>
-  typeof value === 'string' ? sanitize(value).slice(0, MAX_TEXT) : '';
+  typeof value === 'string'
+    ? Array.from(GRAPHEMES.segment(sanitize(value)), (part) => part.segment)
+        .slice(0, MAX_TEXT)
+        .join('')
+    : '';
 
 const colourOf = (value: unknown): ButtonColour | null =>
   COLOURS.find((one) => one === value) ?? null;
@@ -153,6 +161,8 @@ export function createButtons(deps: ButtonsDeps): Buttons {
     }
   };
 
+  /** Per button, the `notify` of its last read: a read that repeats it tells nothing new. */
+  const lastNotify = new Map<number, string>();
   const reading = new Set<number>();
   /** An action ended while a read ran: that read is drawn without its notice, and another follows. */
   const again = new Set<number>();
@@ -174,7 +184,8 @@ export function createButtons(deps: ButtonsDeps): Buttons {
       void refresh(index);
       return;
     }
-    tell(view, notify);
+    if (notify !== lastNotify.get(index)) tell(view, notify);
+    lastNotify.set(index, notify);
   };
 
   return {

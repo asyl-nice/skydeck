@@ -38,4 +38,11 @@ test('buttons: every wrong shape is refused with words that name the key', () =>
   refused([{ name: 'a', command: [] }], /"buttons\[0\]\.command"/);
   refused([{ name: 'a', command: ['b'], every: 1 }], /"buttons\[0\]\.every"/);
   refused([{ name: 'a', command: ['b'], what: 1 }], /unknown key "buttons\[0\]\.what"/);
+  refused(
+    [
+      { name: 'VPN', command: ['/bin/vpn'] },
+      { name: 'VPN', command: ['/bin/other'] },
+    ],
+    /^config\.json: "buttons\[1\]\.name" repeats the name of "buttons\[0\]"/,
+  );
 });

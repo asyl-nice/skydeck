@@ -254,11 +254,12 @@ const MOST_EVERY = 3600;
 const DEFAULT_EVERY = 30;
 
 /** `buttons` read from config.json: at most 4 objects with `name` (1 to 24 characters without a
- *  control character), `command` (isCommandWords) and an optional `every` (5 to 3600). */
+ *  control character, each name once), `command` (isCommandWords) and an optional `every` (5 to 3600). */
 function readButtons(value: unknown, fail: (problem: string) => never): ButtonRule[] {
   if (!Array.isArray(value) || value.length > MAX_BUTTONS) {
     fail(`"buttons" must be a list of at most ${MAX_BUTTONS} buttons`);
   }
+  const seen = new Map<string, number>();
   return value.map((button: unknown, at): ButtonRule => {
     const name = `buttons[${at}]`;
     if (!isObject(button)) fail(`"${name}" must be an object with "name" and "command"`);
@@ -290,6 +291,9 @@ function readButtons(value: unknown, fail: (problem: string) => never): ButtonRu
         `"${name}.every" must be a whole number of seconds from ${LEAST_EVERY} to ${MOST_EVERY}`,
       );
     }
+    const first = seen.get(label);
+    if (first !== undefined) fail(`"${name}.name" repeats the name of "buttons[${first}]"`);
+    seen.set(label, at);
     return { name: label, command: [...command], every };
   });
 }

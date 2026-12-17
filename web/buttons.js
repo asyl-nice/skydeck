@@ -120,7 +120,7 @@ export function createStatusButtons(before, deps) {
   const poll = async () => {
     try {
       const result = await deps.act({ kind: 'buttons' });
-      if (result.ok && Array.isArray(result.buttons)) {
+      if (polling !== null && result.ok && Array.isArray(result.buttons)) {
         views = result.buttons;
         draw();
       }
@@ -129,7 +129,8 @@ export function createStatusButtons(before, deps) {
     }
   };
 
-  let polling = false;
+  /** @type {ReturnType<typeof setInterval> | null} */
+  let polling = null;
   doc.addEventListener('mousedown', (event) => {
     const target = event.target;
     if (open === null || !(target instanceof Node)) return;
@@ -138,12 +139,21 @@ export function createStatusButtons(before, deps) {
     drawPanel();
   });
   return {
-    /** The server's list says how many buttons it has: the first one starts the polling. */
+    /** The server's list says how many buttons it has: some start the polling, none stop it and
+     *  take the buttons away (a server restarted with another config.json). */
     configured(count) {
-      if (polling || !(count > 0)) return;
-      polling = true;
-      void poll();
-      setInterval(() => void poll(), POLL_MS);
+      if (count > 0) {
+        if (polling !== null) return;
+        void poll();
+        polling = setInterval(() => void poll(), POLL_MS);
+        return;
+      }
+      if (polling === null) return;
+      clearInterval(polling);
+      polling = null;
+      views = [];
+      open = null;
+      draw();
     },
   };
 }

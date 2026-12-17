@@ -126,3 +126,59 @@ test('createButtons: an action that ends during a read keeps its notice, and a r
   for (let i = 0; i < 20 && runner.calls.length < 4; i += 1) await Promise.resolve();
   assert.deepEqual(runner.calls[3]?.args, ['status']);
 });
+
+test('createButtons: a status that prints the same notify each read tells it once, and again after a read without it', async () => {
+  let notify = 'Reconnecting: one';
+  const runner = fakeRunner(() => runResult({ stdout: JSON.stringify({ label: 'x', notify }) }));
+  const buttons = createButtons({
+    rules: [{ name: 'Tunnels', command: ['/bin/tunnels'], every: 30 }],
+    runner,
+    homeDir: '/home/u',
+    env: {},
+    log: () => {},
+  });
+  const seqs: (number | undefined)[] = [];
+  for (const next of ['Reconnecting: one', 'Reconnecting: one', '', 'Reconnecting: one']) {
+    notify = next;
+    await buttons.refresh(0);
+    seqs.push(buttons.views()[0]?.notice?.seq);
+  }
+  assert.deepEqual(seqs, [1, 1, 1, 2]);
+});
+
+test('readStatus: a text is cut at 200 characters, never inside a character', () => {
+  for (const one of [
+    '\u{1F600}',
+    '\u{1F468}\u200D\u{1F469}\u200D\u{1F467}',
+    '\u{1F1E8}\u{1F1FF}',
+    'e\u0301',
+  ]) {
+    const label = `${'a'.repeat(199)}${one}b`;
+    const view = readStatus('Tunnels', JSON.stringify({ label }));
+    assert.equal(view.label, `${'a'.repeat(199)}${one}`, one);
+  }
+});
+
+test("createButtons: an action's notify is told even when it repeats the last read's", async () => {
+  const runner = fakeRunner(() =>
+    runResult({
+      stdout: JSON.stringify({
+        label: 'x',
+        notify: 'All up',
+        actions: [{ id: 'go', label: 'Go' }],
+      }),
+    }),
+  );
+  const buttons = createButtons({
+    rules: [{ name: 'Tunnels', command: ['/bin/tunnels'], every: 30 }],
+    runner,
+    homeDir: '/home/u',
+    env: {},
+    log: () => {},
+  });
+  await buttons.refresh(0);
+  assert.equal(buttons.views()[0]?.notice?.seq, 1);
+  assert.deepEqual(buttons.act(0, 'go'), { ok: true });
+  for (let i = 0; i < 20 && buttons.views()[0]?.busy !== null; i += 1) await Promise.resolve();
+  assert.deepEqual(buttons.views()[0]?.notice, { seq: 2, text: 'All up' });
+});

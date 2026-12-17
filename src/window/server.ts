@@ -839,7 +839,8 @@ export async function runServer(options: ServerOptions): Promise<RunningServer> 
       if (after === 'refresh') fill.refreshed();
       else if (after === 'parked' || !parkedSyncing) fill.run();
     };
-    // The title bar's status buttons (buttons.ts): each one's state read now and every `every` s.
+    // The title bar's status buttons (buttons.ts): each one's state is read once the start has
+    // succeeded, and every `every` s after (stopButtons is filled there): a failed start runs none.
     const buttons = createButtons({
       rules: deck.config.buttons,
       runner: platform.runner,
@@ -847,10 +848,7 @@ export async function runServer(options: ServerOptions): Promise<RunningServer> 
       env: environment.env,
       log: quietLog,
     });
-    const stopButtons = deck.config.buttons.map((rule, index) => {
-      void buttons.refresh(index);
-      return deck.platform.clock.every(rule.every * 1000, () => void buttons.refresh(index));
-    });
+    const stopButtons: (() => void)[] = [];
     const acting = createActions({
       deck,
       hub: created,
@@ -1310,6 +1308,15 @@ export async function runServer(options: ServerOptions): Promise<RunningServer> 
     };
 
     await startedTick.start();
+    // A stop asked for during the tick's start already ran stopButtons: no timer after it.
+    if (!stopBegun) {
+      deck.config.buttons.forEach((rule, index) => {
+        void buttons.refresh(index);
+        stopButtons.push(
+          deck.platform.clock.every(rule.every * 1000, () => void buttons.refresh(index)),
+        );
+      });
+    }
     // F40: the answers of sessions that can no longer be shown go (S2 10.2).
     try {
       carryOver.sweep(startedTick.rows());

@@ -7,8 +7,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { browser } from './helpers/browser.ts';
-import { PAGE_WAIT_MS, launched, showsText } from './helpers/shell.ts';
+import { browser, newPage } from './helpers/browser.ts';
+import { PAGE_WAIT_MS, editWorld, launched, scriptedList, showsText } from './helpers/shell.ts';
 
 const SCRIPT = `#!/bin/sh
 if [ "$1" = action ]; then echo '{"notify":"All tunnels are up"}'; exit 0; fi
@@ -49,5 +49,22 @@ test('the status buttons', async (t) => {
       { timeout: PAGE_WAIT_MS },
     );
     assert.deepEqual(l.problems, []);
+  });
+
+  await t.test('a list without buttons stops the asking', async (t) => {
+    const page = await newPage(t, chromium);
+    const asks = (w: { acts(): Record<string, unknown>[] }): number =>
+      w.acts().filter((act) => act['kind'] === 'buttons').length;
+    const w = await editWorld(t, page, { ...scriptedList([], []), statusButtons: 1 });
+    const deadline = Date.now() + PAGE_WAIT_MS;
+    while (asks(w) < 2) {
+      assert.ok(Date.now() < deadline, 'the page asks for the buttons, again after 3 s');
+      await page.waitForTimeout(100);
+    }
+    w.list({ ...scriptedList([], []), statusButtons: 0 });
+    await page.waitForTimeout(300);
+    const before = asks(w);
+    await page.waitForTimeout(3500);
+    assert.equal(asks(w), before, 'no ask after the list said there are none');
   });
 });
